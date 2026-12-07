@@ -58,6 +58,8 @@
   .bar { height:6vh; display:flex; justify-content:center; align-items:center; gap:1.5vw; }
   .tab { font:inherit; font-size:2.8vh; color:var(--mu); background:transparent; border:1px solid var(--line); border-radius:3vh; padding:.6vh 1.6vw; }
   .tab.on { color:var(--tx); background:var(--card); border-color:var(--card); }
+  .tab.rf { color:var(--or); border-color:var(--or); margin-left:2vw; }
+  .tab.rf.busy { opacity:.5; }
   #upd { position:absolute; right:2vw; bottom:1.4vh; font-size:2.2vh; color:var(--mu); }
   #fs { position:absolute; left:2vw; bottom:1vh; font:inherit; font-size:2.4vh; color:var(--mu); background:transparent; border:0; }
 </style>
@@ -81,7 +83,7 @@
     <div class="grid" id="grid"></div>
   </section>
 </div>
-<div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button></div>
+<div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button><button class="tab rf" id="rf">↻ Atualizar</button></div>
 <button id="fs">⛶ tela cheia</button>
 <div id="upd"></div>
 <script src="app.js"></script>

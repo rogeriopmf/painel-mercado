@@ -16,7 +16,7 @@ function spark(s, col) {
 // ------------------------------------------------------------ telas (Mercado / FIIs)
 let view = 0;
 function go(v) { view = v; $('views').style.transform = 'translateX(-' + v * 100 + 'vw)'; document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
-document.querySelectorAll('.tab').forEach((b) => b.onclick = () => go(+b.dataset.v));
+document.querySelectorAll('.tab[data-v]').forEach((b) => b.onclick = () => go(+b.dataset.v));
 if (location.hash === '#fiis') go(1);
 window.addEventListener('hashchange', () => go(location.hash === '#fiis' ? 1 : 0));
 let sx = null, sy = null;
@@ -159,3 +159,12 @@ async function weather() {
 }
 weather(); setInterval(weather, 30 * 60000);
 load();
+
+// ------------------------------------------------------------ botao Atualizar (cambio e tempo ao vivo; o resto, ultima coleta publicada)
+$('rf').onclick = async () => {
+  const b = $('rf'); if (b.classList.contains('busy')) return;
+  b.classList.add('busy'); b.textContent = '↻ Atualizando…';
+  await Promise.allSettled([load(), loadFx(), weather()]);
+  b.classList.remove('busy'); b.textContent = '✓ Atualizado';
+  setTimeout(() => (b.textContent = '↻ Atualizar'), 2500);
+};
