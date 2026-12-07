@@ -1,0 +1,145 @@
+// Painel de mercado (versao nuvem). Le data.json (gerado pelo GitHub Actions) e a previsao do Open-Meteo.
+const $ = (id) => document.getElementById(id);
+const f = (n, d = 2) => n == null ? '–' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const cls = (n) => n == null ? 'eq' : n > 0 ? 'up' : n < 0 ? 'dn' : 'eq';
+const pct = (n) => n == null ? '–' : (n > 0 ? '+' : '') + f(n) + '%';
+const pp = (n) => n == null ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '') + f(Math.abs(n)) + ' p.p.';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ago = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? 'há ' + m + ' min' : m < 1440 ? 'há ' + Math.floor(m / 60) + ' h' : 'há ' + Math.floor(m / 1440) + ' d'; };
+function spark(s, col) {
+  if (!s || s.length < 2) return '';
+  const mn = Math.min(...s), mx = Math.max(...s), r = mx - mn || 1;
+  const pts = s.map((v, i) => (i / (s.length - 1) * 100).toFixed(1) + ',' + (28 - (v - mn) / r * 26).toFixed(1)).join(' ');
+  return '<svg class="sp" viewBox="0 0 100 30" preserveAspectRatio="none"><polyline points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>';
+}
+
+// ------------------------------------------------------------ telas (Mercado / FIIs)
+let view = 0;
+function go(v) { view = v; $('views').style.transform = 'translateX(-' + v * 100 + 'vw)'; document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
+document.querySelectorAll('.tab').forEach((b) => b.onclick = () => go(+b.dataset.v));
+let sx = null, sy = null;
+document.addEventListener('touchstart', (e) => { if (e.target.closest('.list')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(dx < 0 ? 1 : 0); sx = null; });
+
+// ------------------------------------------------------------ tela cheia + tela sempre acesa
+let lock = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => (lock = null)); } } catch (_) {} }
+$('fs').onclick = async () => {
+  try { await document.documentElement.requestFullscreen(); } catch (_) {}
+  try { await screen.orientation.lock('landscape'); } catch (_) {}
+  keepAwake();
+};
+document.addEventListener('fullscreenchange', () => { $('fs').style.display = document.fullscreenElement ? 'none' : ''; });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); load(); } });
+document.addEventListener('click', keepAwake, { once: true });
+
+// ------------------------------------------------------------ relogio 12 h
+function clock() { const d = new Date(), h = d.getHours(); $('clk').innerHTML = (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + '<small>' + (h < 12 ? 'AM' : 'PM') + '</small>'; }
+clock(); setInterval(clock, 5000);
+
+// ------------------------------------------------------------ dados
+let data = null;
+async function load() {
+  try {
+    const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+    render();
+  } catch (_) { $('upd').textContent = 'sem conexão · tentando de novo'; }
+}
+setInterval(load, 5 * 60000);
+
+function render() {
+  if (!data) return;
+  $('upd').textContent = 'dados ' + ago(data.generated);
+  renderMacro(data.macro); renderNtnb(data.ntnb); renderNews(data.news); renderFiis(data.fiis);
+}
+setInterval(() => data && ($('upd').textContent = 'dados ' + ago(data.generated)), 30000);
+
+function renderMacro(m) {
+  if (!m) return;
+  (m.fx || []).forEach((x, i) => {
+    $('fx' + i).innerHTML = '<div class="lbl">' + x.n + '<span class="' + cls(x.c) + '">' + pct(x.c) + '</span></div><div class="v">' + f(x.v, 4) + '</div>' + spark(x.s, x.c < 0 ? '#f87171' : '#34d399');
+  });
+  const s = m.selic || {}, i = m.ipca || {};
+  const ds = s.v != null && s.ago != null ? s.v - s.ago : null, di = i.v != null && i.ago != null ? i.v - i.ago : null;
+  $('mac').innerHTML = '<div class="lbl">SELIC · IPCA<span style="font-weight:400">12 meses</span></div>' +
+    '<div class="k">Selic <b>' + f(s.v) + '%</b><span class="' + cls(-ds) + '">' + pp(ds) + '</span></div>' +
+    '<div class="k">IPCA <b>' + f(i.v) + '%</b><span class="' + cls(-di) + '">' + pp(di) + '</span></div>' +
+    '<div class="note">Selic meta hoje · IPCA acum. 12m (' + (i.ref || '–') + ')</div>';
+}
+
+function renderNtnb(n) {
+  if (!n || !n.items) return;
+  // taxa subindo = vermelho (preco do titulo cai)
+  const c2 = (b) => b > 0 ? 'dn' : b < 0 ? 'up' : 'eq';
+  $('nt').innerHTML = '<div class="lbl">NTN-B · IPCA+<span style="font-weight:400">' + (n.ref || '') + '</span></div>' +
+    n.items.map((x) => '<div class="row"><span class="y">' + x.y + '</span><b>' + f(x.r) + '%</b><span class="d ' + c2(x.bp) + '">' + (x.bp > 0 ? '+' : '') + x.bp + ' bp</span></div>').join('') +
+    spark(n.items[n.items.length - 1].s, '#9a917f');
+}
+
+function renderFiis(d) {
+  if (!d || !d.rows) return;
+  if (d.ifix) { $('ix').textContent = f(d.ifix.v, 0); $('ixc').textContent = pct(d.ifix.c); $('ixc').className = cls(d.ifix.c); }
+  const cnt = {}; d.rows.forEach((r) => { if (r.ref) cnt[r.ref] = (cnt[r.ref] || 0) + 1; });
+  const main = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '–';
+  const odd = d.rows.filter((r) => r.ref && r.ref !== main).map((r) => r.t.slice(0, 4) + ' ' + r.ref);
+  $('fu').textContent = 'B3 ' + d.upd + ' · CVM ' + main + (odd.length ? ' (' + odd.join(', ') + ')' : '');
+  $('grid').innerHTML = d.rows.map((r) => {
+    const extra = r.dy != null && r.dyr != null && Math.abs(r.dy - r.dyr) > 2;
+    return '<div class="card fc"><div class="h"><span class="t">' + r.t + '</span><span>' + f(r.p) + '</span><span class="' + cls(r.c) + '">' + pct(r.c) + '</span></div>' +
+      '<div class="m"><div>P/VP <span>' + f(r.pvp) + '</span></div><div>DY <span' + (extra ? ' class="warn"' : '') + '>' + (r.dy == null ? '–' : f(r.dy, 1) + '%') + '</span></div>' +
+      '<div>PL <span>' + (r.pl == null ? '–' : f(r.pl, 1) + ' bi') + '</span></div><div>Alav <span' + (r.alav >= 30 ? ' class="warn"' : '') + '>' + (r.alav == null ? '–' : f(r.alav, 0) + '%') + '</span></div></div>' +
+      (extra ? '<div class="rec">DY recorrente ' + f(r.dyr, 1) + '%</div>' : '') + '</div>';
+  }).join('');
+}
+
+// ------------------------------------------------------------ noticias: rolagem livre + avanco automatico
+const list = $('list');
+let newsKey = '', pausedUntil = 0, pendingNews = null, autoAt = 0;
+const paused = () => Date.now() < pausedUntil;
+const hold = () => { pausedUntil = Date.now() + 60000; $('pz').textContent = '⏸ pausado'; };
+['touchstart', 'pointerdown', 'wheel'].forEach((ev) => list.addEventListener(ev, hold, { passive: true }));
+list.addEventListener('scroll', () => { if (Date.now() - autoAt > 900) hold(); }, { passive: true });
+list.addEventListener('click', (e) => { const el = e.target.closest('.it'); if (el) { hold(); window.open(el.dataset.l, '_blank', 'noopener'); } });
+function renderNews(n, force) {
+  if (!n || !n.items) return;
+  const key = n.items.map((x) => x.l).join('|');
+  if (key === newsKey && !force) { [...list.querySelectorAll('.it .ag')].forEach((el, i) => (el.textContent = ago(n.items[i].a))); return; }
+  if (paused() && newsKey) { pendingNews = n; return; }
+  newsKey = key;
+  list.innerHTML = n.items.map((x) => '<div class="it" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · <span class="ag">' + ago(x.a) + '</span></div></div>').join('');
+  list.scrollTop = 0;
+}
+setInterval(() => {
+  $('pz').textContent = paused() ? '⏸ pausado' : '';
+  if (paused() || view !== 0) return;
+  if (pendingNews) { const p = pendingNews; pendingNews = null; renderNews(p, true); return; }
+  const top = list.scrollTop;
+  autoAt = Date.now();
+  if (top + list.clientHeight >= list.scrollHeight - 2) { list.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  const next = [...list.children].find((el) => el.offsetTop - list.offsetTop > top + 2);
+  if (next) list.scrollTo({ top: next.offsetTop - list.offsetTop, behavior: 'smooth' });
+}, 7000);
+
+// ------------------------------------------------------------ previsao do tempo (Open-Meteo, direto do celular)
+const ICON = (c, day = 1) => c === 0 ? (day ? '☀️' : '🌙') : c <= 2 ? (day ? '⛅' : '☁️') : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 57 ? '🌦️' : c <= 67 ? '🌧️' : c <= 77 ? '🌨️' : c <= 82 ? '🌧️' : c <= 86 ? '🌨️' : '⛈️';
+const DESC = (c) => c === 0 ? 'Céu limpo' : c <= 2 ? 'Parcialmente nublado' : c === 3 ? 'Encoberto' : c <= 48 ? 'Neblina' : c <= 57 ? 'Garoa' : c <= 67 ? 'Chuva' : c <= 77 ? 'Neve' : c <= 82 ? 'Pancadas de chuva' : c <= 86 ? 'Neve' : 'Tempestade';
+const DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const r0 = (n) => n == null ? '–' : Math.round(n) + '°';
+async function weather() {
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=-23.55&longitude=-46.63' +
+      '&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=America%2FSao_Paulo&forecast_days=5';
+    const w = await (await fetch(url)).json();
+    const cur = w.current, h = w.hourly, d = w.daily;
+    let st = h.time.findIndex((t) => t > cur.time); if (st < 0) st = 0;
+    const hrs = []; for (let i = st; i < h.time.length && hrs.length < 4; i += 3) hrs.push('<div><div class="l">' + h.time[i].slice(11, 13) + 'h</div><div class="v">' + ICON(h.weather_code[i], h.is_day[i]) + ' ' + r0(h.temperature_2m[i]) + '</div><div class="p">' + (h.precipitation_probability[i] ? h.precipitation_probability[i] + '%' : '&nbsp;') + '</div></div>');
+    const days = []; for (let i = 1; i < d.time.length && days.length < 4; i++) { const dt = new Date(d.time[i] + 'T12:00:00'); days.push('<div><div class="l">' + DOW[dt.getDay()] + '</div><div class="v">' + ICON(d.weather_code[i]) + ' ' + r0(d.temperature_2m_max[i]) + '<small>/' + r0(d.temperature_2m_min[i]) + '</small></div></div>'); }
+    $('wx').innerHTML = '<div class="now"><span class="i">' + ICON(cur.weather_code, cur.is_day) + '</span><span class="t">' + r0(cur.temperature_2m) + '</span><span class="d"><b>' + DESC(cur.weather_code) + '</b><br>São Paulo · ↑' + r0(d.temperature_2m_max[0]) + ' ↓' + r0(d.temperature_2m_min[0]) + '<br>sensação ' + r0(cur.apparent_temperature) + '</span></div>' +
+      '<div class="row" style="grid-template-columns:repeat(4,1fr)">' + hrs.join('') + '</div><div class="row" style="grid-template-columns:repeat(4,1fr)">' + days.join('') + '</div>';
+  } catch (_) {}
+}
+weather(); setInterval(weather, 30 * 60000);
+load();

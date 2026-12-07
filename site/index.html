@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14110c">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Painel de mercado</title>
+<style>
+  :root { --bg:#1d1810; --card:#2a2519; --line:#3a3426; --tx:#ede6d6; --mu:#9a917f; --or:#f59e0b; --up:#34d399; --dn:#f87171; --bl:#60a5fa; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:radial-gradient(ellipse at 40% 30%, #2b2414, var(--bg)); color:var(--tx); font-family:system-ui, Roboto, sans-serif; overflow:hidden; -webkit-tap-highlight-color:transparent; }
+  .views { height:calc(100vh - 6vh); display:flex; transition:transform .35s ease; }
+  .view { flex:0 0 100vw; height:100%; padding:2vh 2vw 1vh; }
+  .card { background:var(--card); border-radius:2.4vh; padding:1.6vh 1.4vw; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
+  .lbl { font-size:3vh; color:var(--mu); font-weight:700; display:flex; justify-content:space-between; align-items:baseline; gap:1vw; }
+  .up { color:var(--up) !important; } .dn { color:var(--dn) !important; } .eq { color:var(--mu) !important; } .warn { color:#fbbf24 !important; }
+  svg.sp { width:100%; flex:1; min-height:3vh; display:block; }
+  /* Home */
+  .home { display:grid; grid-template-columns:repeat(4, 1fr) 2.1fr; grid-template-rows:repeat(3, 1fr); gap:1.8vh 1vw; }
+  .home .news { grid-column:5; grid-row:1 / span 3; }
+  .wx { grid-column:1 / span 2; } .nt { grid-column:3 / span 2; }
+  .fx { grid-column:span 2; justify-content:space-between; }
+  .fx .v { font-size:6.6vh; font-weight:700; line-height:1.1; }
+  .k { display:flex; justify-content:space-between; align-items:baseline; font-size:3.4vh; color:var(--mu); margin-top:1vh; }
+  .k b { color:var(--tx); font-size:4.2vh; }
+  .note { font-size:2.4vh; color:var(--mu); margin-top:auto; }
+  .nt .row { display:grid; grid-template-columns:auto 1fr auto; gap:1.2vw; align-items:baseline; font-size:4.4vh; margin-top:.8vh; }
+  .nt .row .y { color:var(--mu); font-weight:700; } .nt .row b { font-weight:700; } .nt .row .d { font-size:3.4vh; font-weight:700; }
+  .wx .now { display:flex; align-items:center; gap:1.2vw; }
+  .wx .now .t { font-size:7.6vh; font-weight:700; line-height:1; }
+  .wx .now .i { font-size:6vh; }
+  .wx .now .d { font-size:2.7vh; color:var(--mu); line-height:1.3; } .wx .now .d b { color:var(--tx); }
+  .wx .row { display:grid; text-align:center; border-top:1px solid var(--line); padding-top:.6vh; margin-top:.6vh; }
+  .wx .row .l { font-size:2.5vh; color:var(--mu); } .wx .row .v { font-size:3.2vh; font-weight:700; white-space:nowrap; } .wx .row .v small { font-size:2.5vh; color:var(--mu); font-weight:400; }
+  .wx .row .p { font-size:2.2vh; color:var(--bl); }
+  .news .hd { font-size:3vh; font-weight:700; letter-spacing:.12em; color:var(--or); display:flex; justify-content:space-between; align-items:center; }
+  .news .hd .r { display:flex; gap:1vw; align-items:center; letter-spacing:0; }
+  #pz { font-size:2.4vh; color:var(--mu); } #clk { font-size:4.4vh; color:var(--tx); } #clk small { font-size:2.4vh; color:var(--mu); margin-left:.4vw; }
+  .list { flex:1; overflow-y:auto; margin-top:.8vh; scrollbar-width:none; overscroll-behavior:contain; }
+  .list::-webkit-scrollbar { display:none; }
+  .it { padding:1.1vh 0 1.2vh; border-bottom:1px solid var(--line); cursor:pointer; }
+  .it .tt { font-size:4.8vh; font-weight:700; line-height:1.12; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .it .mt { font-size:3vh; color:var(--mu); margin-top:.3vh; } .it .mt b { color:var(--or); font-weight:600; }
+  /* FIIs */
+  .fiis { display:flex; flex-direction:column; gap:1.2vh; }
+  .top { display:flex; justify-content:space-between; align-items:baseline; font-size:3.6vh; color:var(--mu); }
+  .top b { color:var(--tx); font-size:4.6vh; margin:0 .6vw; }
+  .grid { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:1.2vh 1vw; min-height:0; }
+  .fc { justify-content:space-between; }
+  .fc .h { display:flex; justify-content:space-between; align-items:baseline; font-size:5.2vh; font-weight:700; line-height:1.1; }
+  .fc .h .t { color:var(--mu); }
+  .fc .m { display:grid; grid-template-columns:1fr 1fr; gap:.4vh 1.4vw; font-size:4.2vh; color:var(--mu); }
+  .fc .m div { display:flex; justify-content:space-between; white-space:nowrap; } .fc .m span { color:var(--tx); font-weight:700; }
+  .fc .rec { font-size:2.8vh; color:#fbbf24; text-align:right; }
+  /* barra inferior */
+  .bar { height:6vh; display:flex; justify-content:center; align-items:center; gap:1.5vw; }
+  .tab { font:inherit; font-size:2.8vh; color:var(--mu); background:transparent; border:1px solid var(--line); border-radius:3vh; padding:.6vh 1.6vw; }
+  .tab.on { color:var(--tx); background:var(--card); border-color:var(--card); }
+  #upd { position:absolute; right:2vw; bottom:1.4vh; font-size:2.2vh; color:var(--mu); }
+  #fs { position:absolute; left:2vw; bottom:1vh; font:inherit; font-size:2.4vh; color:var(--mu); background:transparent; border:0; }
+</style>
+</head>
+<body>
+<div class="views" id="views">
+  <section class="view home">
+    <div class="card wx" id="wx"><div class="lbl">carregando previsão…</div></div>
+    <div class="card nt" id="nt"><div class="lbl">NTN-B · IPCA+</div></div>
+    <div class="card fx" id="fx0"></div>
+    <div class="card fx" id="mac"></div>
+    <div class="card fx" id="fx2"></div>
+    <div class="card fx" id="fx1"></div>
+    <div class="card news">
+      <div class="hd">NOTÍCIAS<div class="r"><span id="pz"></span><span id="clk"></span></div></div>
+      <div class="list" id="list"></div>
+    </div>
+  </section>
+  <section class="view fiis">
+    <div class="top"><div>IFIX<b id="ix">–</b><span id="ixc"></span></div><div id="fu"></div></div>
+    <div class="grid" id="grid"></div>
+  </section>
+</div>
+<div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button></div>
+<button id="fs">⛶ tela cheia</button>
+<div id="upd"></div>
+<script src="app.js"></script>
+</body>
+</html>

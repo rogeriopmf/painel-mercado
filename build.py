@@ -1,0 +1,283 @@
+"""Painel de mercado (versao nuvem): coleta os dados e grava site/data.json.
+
+Roda no GitHub Actions a cada 30 min. So usa a biblioteca padrao do Python.
+Fontes: Yahoo Finance (FIIs, IFIX), CVM Dados Abertos (P/VP, PL, alavancagem),
+AwesomeAPI (cambio), Banco Central SGS (Selic, IPCA), Tesouro Transparente (NTN-B),
+RSS de Brazil Journal, Metro Quadrado, Valor, Pipeline e Valor Investe.
+Se uma fonte falhar, mantem a secao da ultima versao publicada.
+"""
+import csv, gzip, io, json, os, re, sys, time, urllib.request, zipfile
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from xml.etree import ElementTree as ET
+
+BRT = timezone(timedelta(hours=-3))
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+PUBLISHED = os.environ.get("PUBLISHED_URL", "https://rogeriopmf.github.io/painel-mercado/data.json")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site", "data.json")
+
+# ticker -> CNPJ na CVM
+FUNDS = {
+    "HGLG11": "11.728.688/0001-47", "XPLG11": "26.502.794/0001-85", "BTLG11": "11.839.593/0001-09",
+    "VILG11": "24.853.044/0001-22", "ALZR11": "28.737.771/0001-85", "BRCO11": "20.748.515/0001-81",
+    "GGRC11": "26.614.291/0001-00", "TRXF11": "28.548.288/0001-52", "TRBL11": "16.671.412/0001-93",
+}
+NTNB_YEARS = [2035, 2045]
+# (fonte, url do RSS, passa pelo filtro de real estate?)
+FEEDS = [
+    ("Brazil Journal", "https://braziljournal.com/feed/", False),
+    ("Metro Quadrado", "https://metroquadrado.com/rss", False),
+    ("Valor", "https://valor.globo.com/rss/valor/empresas", True),
+    ("Valor", "https://valor.globo.com/rss/valor/financas", True),
+    ("Pipeline", "https://pipelinevalor.globo.com/rss/pipelinevalor", False),
+    ("Valor Investe", "https://valorinveste.globo.com/rss/valorinveste", False),
+]
+NEWS_MAX = 30
+FILTRO = re.compile(
+    r"imobili|im[oó]ve(l|is)|galp(ão|ao|ões|oes)|condom[ií]nios? log|parques? log|centros? de distribui|"
+    r"fundos? imobili|\bFIIs?\b|incorporador|construtora|shopping|lajes? corporativ|aluguel|"
+    r"sale.?(and.?)?lease.?back|built.?to.?suit|\bCRIs?\b|MCMV|Minha Casa|real estate|data cent|"
+    r"loteament|retrofit|multifamily|hotelaria", re.I)
+
+
+def get(url, timeout=40, tries=3):
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                body = r.read()
+            # alguns servidores (ex.: Pipeline) mandam gzip mesmo sem pedido
+            return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(2 + 3 * i)
+    raise last
+
+
+def get_json(url, **kw):
+    return json.loads(get(url, **kw).decode("utf-8"))
+
+
+def num(x):
+    try:
+        return float(str(x).replace(",", "."))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+# ----------------------------------------------------------------- Yahoo
+def yahoo(symbol, rng="1y", events=True):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={rng}&interval=1d" + ("&events=div" if events else "")
+    r = get_json(url)["chart"]["result"][0]
+    m = r["meta"]
+    price = float(m["regularMarketPrice"])
+    last_day = datetime.fromtimestamp(m["regularMarketTime"], BRT).date()
+    prev = None
+    ts = r.get("timestamp") or []
+    cl = (r.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+    for t, c in sorted(zip(ts, cl), reverse=True):
+        if c is not None and datetime.fromtimestamp(t, BRT).date() < last_day:
+            prev = float(c)
+            break
+    if prev is None:
+        prev = float(m.get("chartPreviousClose") or price)
+    divs = sorted((r.get("events") or {}).get("dividends", {}).values(), key=lambda d: d["date"])
+    return price, prev, m["regularMarketTime"], divs
+
+
+# ----------------------------------------------------------------- CVM (informe mensal de FII)
+def cvm_fundamentals():
+    now = datetime.now(BRT)
+    years = [now.year] + ([now.year - 1] if now.month <= 3 else [])
+    want = set(FUNDS.values())
+    comp, ap = {}, {}
+    for y in years:
+        z = zipfile.ZipFile(io.BytesIO(get(f"https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_{y}.zip", timeout=120)))
+        for name, store in ((f"inf_mensal_fii_complemento_{y}.csv", comp), (f"inf_mensal_fii_ativo_passivo_{y}.csv", ap)):
+            with z.open(name) as fh:
+                for row in csv.DictReader(io.TextIOWrapper(fh, encoding="latin-1"), delimiter=";"):
+                    cn = row.get("CNPJ_Fundo_Classe")
+                    if cn not in want:
+                        continue
+                    key = (cn, row["Data_Referencia"])
+                    if key not in store or int(row.get("Versao") or 0) >= int(store[key].get("Versao") or 0):
+                        store[key] = row
+    out = {}
+    for t, cn in FUNDS.items():
+        refs = sorted(d for (c, d) in comp if c == cn)
+        if not refs:
+            continue
+        ref = refs[-1]
+        c = comp[(cn, ref)]
+        a = ap.get((cn, ref))
+        pl = num(c.get("Patrimonio_Liquido"))
+        debt = (num(a.get("Obrigacoes_Aquisicao_Imoveis")) + num(a.get("Obrigacoes_Securitizacao_Recebiveis"))) if a else None
+        out[t] = {
+            "vp": num(c.get("Valor_Patrimonial_Cotas")),
+            "pl": pl,
+            "alav": round(debt / pl * 100, 1) if debt is not None and pl > 0 else None,
+            "ref": datetime.strptime(ref, "%Y-%m-%d").strftime("%m/%y"),
+        }
+    return out
+
+
+def section_fiis():
+    try:
+        fund = cvm_fundamentals()
+    except Exception as e:  # noqa: BLE001
+        log(f"cvm: {e}")
+        fund = {}
+    rows, latest = [], 0
+    year_ago = time.time() - 365 * 86400
+    for t in FUNDS:
+        row = {"t": t, "p": None, "c": None, "pvp": None, "dy": None, "dyr": None, "pl": None, "alav": None, "ref": None}
+        try:
+            p, prev, mt, divs = yahoo(f"{t}.SA")
+            divs = [d for d in divs if d["date"] >= year_ago]
+            row["p"] = round(p, 2)
+            row["c"] = round((p / prev - 1) * 100, 2) if prev else None
+            if divs:
+                row["dy"] = round(sum(d["amount"] for d in divs) / p * 100, 1)
+                row["dyr"] = round(divs[-1]["amount"] * 12 / p * 100, 1)
+            latest = max(latest, mt)
+        except Exception as e:  # noqa: BLE001
+            log(f"yahoo {t}: {e}")
+        f = fund.get(t)
+        if f:
+            if row["p"] and f["vp"]:
+                row["pvp"] = round(row["p"] / f["vp"], 2)
+            row["pl"] = round(f["pl"] / 1e9, 2)
+            row["alav"], row["ref"] = f["alav"], f["ref"]
+        rows.append(row)
+    if not any(r["p"] for r in rows):
+        raise RuntimeError("Yahoo nao respondeu para nenhum FII")
+    ifix = None
+    try:
+        p, prev, _, _ = yahoo("IFIX.SA", rng="5d", events=False)
+        ifix = {"v": round(p), "c": round((p / prev - 1) * 100, 2)}
+    except Exception as e:  # noqa: BLE001
+        log(f"ifix: {e}")
+    upd = datetime.fromtimestamp(latest, BRT).strftime("%d/%m %H:%M") if latest else "-"
+    return {"rows": rows, "ifix": ifix, "upd": upd}
+
+
+# ----------------------------------------------------------------- Cambio, Selic, IPCA
+def section_macro():
+    fx = []
+    last = get_json("https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,GBP-BRL")
+    for name, pair, key in (("USD/BRL", "USD-BRL", "USDBRL"), ("EUR/BRL", "EUR-BRL", "EURBRL"), ("GBP/BRL", "GBP-BRL", "GBPBRL")):
+        q = last[key]
+        hist = get_json(f"https://economia.awesomeapi.com.br/json/daily/{pair}/22")
+        fx.append({"n": name, "v": round(num(q["bid"]), 4), "c": round(num(q["pctChange"]), 2),
+                   "s": [round(num(h["bid"]), 4) for h in reversed(hist)]})
+    out = {"fx": fx}
+    today = datetime.now(BRT).date()
+
+    def sgs(code, start):
+        url = (f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados?formato=json"
+               f"&dataInicial={start:%d/%m/%Y}&dataFinal={today:%d/%m/%Y}")
+        return [(datetime.strptime(x["data"], "%d/%m/%Y").date(), num(x["valor"])) for x in get_json(url)]
+
+    try:
+        sel = [x for x in sgs(432, today - timedelta(days=400)) if x[0] <= today]
+        one_year = today - timedelta(days=365)
+        ago = [v for d, v in sel if d <= one_year]
+        out["selic"] = {"v": sel[-1][1], "ago": ago[-1] if ago else None}
+    except Exception as e:  # noqa: BLE001
+        log(f"selic: {e}")
+    try:
+        ip = sgs(13522, today - timedelta(days=500))[-13:]
+        out["ipca"] = {"v": ip[-1][1], "ago": ip[0][1], "ref": ip[-1][0].strftime("%m/%y")}
+    except Exception as e:  # noqa: BLE001
+        log(f"ipca: {e}")
+    return out
+
+
+# ----------------------------------------------------------------- NTN-B (Tesouro IPCA+)
+def section_ntnb():
+    url = ("https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/"
+           "resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/PrecoTaxaTesouroDireto.csv")
+    raw = get(url, timeout=180).decode("latin-1")
+    series = {y: [] for y in NTNB_YEARS}
+    for line in raw.splitlines():
+        if not line.startswith("Tesouro IPCA+;"):
+            continue
+        p = line.split(";")
+        y = int(p[1][-4:])
+        if y in series:
+            series[y].append((datetime.strptime(p[2], "%d/%m/%Y"), num(p[3])))
+    items, ref = [], None
+    for y in NTNB_YEARS:
+        s = sorted(series[y])
+        if len(s) < 2:
+            continue
+        ref = s[-1][0].strftime("%d/%m")
+        items.append({"y": y, "r": s[-1][1], "bp": round((s[-1][1] - s[-2][1]) * 100), "s": [v for _, v in s[-22:]]})
+    if not items:
+        raise RuntimeError("NTN-B sem dados")
+    return {"items": items, "ref": ref}
+
+
+# ----------------------------------------------------------------- Noticias (RSS)
+def section_news():
+    items = []
+    for name, url, filt in FEEDS:
+        try:
+            root = ET.fromstring(get(url, timeout=30))
+        except Exception as e:  # noqa: BLE001
+            log(f"rss {url}: {e}")
+            continue
+        for it in root.iter("item"):
+            title = (it.findtext("title") or "").strip()
+            desc = it.findtext("description") or ""
+            link = (it.findtext("link") or "").strip()
+            if not title or not link.startswith("https://"):
+                continue
+            if filt and not FILTRO.search(title + " " + desc):
+                continue
+            try:
+                ts = int(parsedate_to_datetime(it.findtext("pubDate")).timestamp() * 1000)
+            except Exception:  # noqa: BLE001
+                ts = 0
+            items.append({"t": title, "s": name, "l": link, "a": ts})
+    seen, out = set(), []
+    for x in sorted(items, key=lambda x: -x["a"]):
+        if x["t"] in seen:
+            continue
+        seen.add(x["t"])
+        out.append(x)
+    if not out:
+        raise RuntimeError("nenhum feed respondeu")
+    return {"items": out[:NEWS_MAX]}
+
+
+# ----------------------------------------------------------------- main
+def main():
+    try:
+        prev = get_json(PUBLISHED + "?t=" + str(int(time.time())), tries=1)
+    except Exception:  # noqa: BLE001
+        prev = {}
+    data = {"generated": int(time.time() * 1000)}
+    for key, fn in (("fiis", section_fiis), ("macro", section_macro), ("ntnb", section_ntnb), ("news", section_news)):
+        t0 = time.time()
+        try:
+            data[key] = fn()
+            data[key]["at"] = int(time.time() * 1000)
+            log(f"ok {key} ({time.time() - t0:.1f}s)")
+        except Exception as e:  # noqa: BLE001
+            log(f"FALHOU {key}: {e} -> mantendo a versao anterior")
+            if key in prev:
+                data[key] = prev[key]
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
+    log(f"gravado {OUT}")
+
+
+if __name__ == "__main__":
+    main()
