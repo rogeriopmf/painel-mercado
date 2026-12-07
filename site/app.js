@@ -17,6 +17,8 @@ function spark(s, col) {
 let view = 0;
 function go(v) { view = v; $('views').style.transform = 'translateX(-' + v * 100 + 'vw)'; document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
 document.querySelectorAll('.tab').forEach((b) => b.onclick = () => go(+b.dataset.v));
+if (location.hash === '#fiis') go(1);
+window.addEventListener('hashchange', () => go(location.hash === '#fiis' ? 1 : 0));
 let sx = null, sy = null;
 document.addEventListener('touchstart', (e) => { if (e.target.closest('.list')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(dx < 0 ? 1 : 0); sx = null; });
@@ -112,11 +114,10 @@ function renderFiis(d) {
 
 // ------------------------------------------------------------ noticias: rolagem livre + avanco automatico
 const list = $('list');
-let newsKey = '', pausedUntil = 0, pendingNews = null, autoAt = 0;
+let newsKey = '', pausedUntil = 0, pendingNews = null;
 const paused = () => Date.now() < pausedUntil;
 const hold = () => { pausedUntil = Date.now() + 60000; $('pz').textContent = '⏸ pausado'; };
 ['touchstart', 'pointerdown', 'wheel'].forEach((ev) => list.addEventListener(ev, hold, { passive: true }));
-list.addEventListener('scroll', () => { if (Date.now() - autoAt > 900) hold(); }, { passive: true });
 list.addEventListener('click', (e) => { const el = e.target.closest('.it'); if (el) { hold(); window.open(el.dataset.l, '_blank', 'noopener'); } });
 function renderNews(n, force) {
   if (!n || !n.items) return;
@@ -132,7 +133,6 @@ setInterval(() => {
   if (paused() || view !== 0) return;
   if (pendingNews) { const p = pendingNews; pendingNews = null; renderNews(p, true); return; }
   const top = list.scrollTop;
-  autoAt = Date.now();
   if (top + list.clientHeight >= list.scrollHeight - 2) { list.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const next = [...list.children].find((el) => el.offsetTop - list.offsetTop > top + 2);
   if (next) list.scrollTo({ top: next.offsetTop - list.offsetTop, behavior: 'smooth' });
@@ -151,10 +151,10 @@ async function weather() {
     const w = await (await fetch(url)).json();
     const cur = w.current, h = w.hourly, d = w.daily;
     let st = h.time.findIndex((t) => t > cur.time); if (st < 0) st = 0;
-    const hrs = []; for (let i = st; i < h.time.length && hrs.length < 4; i += 3) hrs.push('<div><div class="l">' + h.time[i].slice(11, 13) + 'h</div><div class="v">' + ICON(h.weather_code[i], h.is_day[i]) + ' ' + r0(h.temperature_2m[i]) + '</div><div class="p">' + (h.precipitation_probability[i] ? h.precipitation_probability[i] + '%' : '&nbsp;') + '</div></div>');
-    const days = []; for (let i = 1; i < d.time.length && days.length < 4; i++) { const dt = new Date(d.time[i] + 'T12:00:00'); days.push('<div><div class="l">' + DOW[dt.getDay()] + '</div><div class="v">' + ICON(d.weather_code[i]) + ' ' + r0(d.temperature_2m_max[i]) + '<small>/' + r0(d.temperature_2m_min[i]) + '</small></div></div>'); }
+    const hrs = []; for (let i = st; i < h.time.length && hrs.length < 4; i += 3) hrs.push('<div><div class="l">' + h.time[i].slice(11, 13) + 'h' + (h.precipitation_probability[i] ? '<span class="p">' + h.precipitation_probability[i] + '%</span>' : '') + '</div><div class="v">' + ICON(h.weather_code[i], h.is_day[i]) + ' ' + r0(h.temperature_2m[i]) + '</div></div>');
+    const days = []; for (let i = 1; i < d.time.length && days.length < 3; i++) { const dt = new Date(d.time[i] + 'T12:00:00'); days.push('<div><div class="l">' + DOW[dt.getDay()] + '</div><div class="v">' + ICON(d.weather_code[i]) + ' ' + r0(d.temperature_2m_max[i]) + '<small>/' + r0(d.temperature_2m_min[i]) + '</small></div></div>'); }
     $('wx').innerHTML = '<div class="now"><span class="i">' + ICON(cur.weather_code, cur.is_day) + '</span><span class="t">' + r0(cur.temperature_2m) + '</span><span class="d"><b>' + DESC(cur.weather_code) + '</b><br>São Paulo · ↑' + r0(d.temperature_2m_max[0]) + ' ↓' + r0(d.temperature_2m_min[0]) + '<br>sensação ' + r0(cur.apparent_temperature) + '</span></div>' +
-      '<div class="row" style="grid-template-columns:repeat(4,1fr)">' + hrs.join('') + '</div><div class="row" style="grid-template-columns:repeat(4,1fr)">' + days.join('') + '</div>';
+      '<div class="row" style="grid-template-columns:repeat(4,1fr)">' + hrs.join('') + '</div><div class="row" style="grid-template-columns:repeat(3,1fr)">' + days.join('') + '</div>';
   } catch (_) {}
 }
 weather(); setInterval(weather, 30 * 60000);
