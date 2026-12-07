@@ -178,7 +178,7 @@ function renderWxBig() {
     '<span>UV máx.</span><b>' + Math.round(d.uv_index_max[0]) + '</b><span>Sol</span><b>' + hm(d.sunrise[0]) + ' – ' + hm(d.sunset[0]) + '</b></div></div>' +
     '<div class="wb-sec">PRÓXIMAS 24 HORAS</div><div class="wb-h">' + hrs.join('') + '</div>' +
     '<div class="wb-sec">PRÓXIMOS 7 DIAS</div><div class="wb-d">' + days.join('') + '</div>' +
-    '<div class="wb-tip">toque para fechar</div>';
+    '<div class="wb-src">Fonte: Open-Meteo (previsão para São Paulo)</div><div class="wb-tip">toque para fechar</div>';
 }
 // ------------------------------------------------------------ Selic/IPCA expandido: atual (12 m) e Focus para 3 anos
 let macData = null;
@@ -191,10 +191,10 @@ function renderMacBig() {
     ['INCC', m.incc && m.incc.v, '12 m até ' + ((m.incc || {}).ref || '–'), 'INCC'],
   ];
   const cell = (v) => v == null ? '<td class="na">sem projeção</td>' : '<td>' + f(v) + '%</td>';
-  $('macpan').innerHTML = '<div class="mb-h"><b>Juros e inflação</b><span>projeções: mediana do Focus (BC)' + (fo.ref ? ' de ' + fo.ref : '') + ' · fim de cada ano</span></div>' +
+  $('macpan').innerHTML = '<div class="mb-h"><b>Juros e inflação</b><span>projeções para o fim de cada ano' + (fo.ref ? ' · Focus de ' + fo.ref : '') + '</span></div>' +
     '<table class="mb-t"><tr><th></th><th>Atual</th>' + yrs.map((y) => '<th>' + y + '</th>').join('') + '</tr>' +
     rows.map((r) => '<tr><td>' + r[0] + '</td><td class="cur">' + (r[1] == null ? '–' : f(r[1]) + '%') + '<small>' + r[2] + '</small></td>' + yrs.map((y) => cell((P[r[3]] || {})[y])).join('') + '</tr>').join('') +
-    '</table><div class="wb-tip">toque para fechar</div>';
+    '</table><div class="wb-src">Fontes: Banco Central do Brasil — atual: SGS (Selic meta 432, IPCA 12 m 13522, IGP-M 189 e INCC 192, acumulados em 12 meses); projeções: Relatório Focus / Expectativas de Mercado, mediana.</div><div class="wb-tip">toque para fechar</div>';
 }
 $('mac').addEventListener('click', () => { if (!macData) return; renderMacBig(); $('macbig').classList.add('on'); });
 $('macbig').addEventListener('click', () => $('macbig').classList.remove('on'));
