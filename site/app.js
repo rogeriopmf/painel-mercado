@@ -56,11 +56,27 @@ function render() {
 }
 setInterval(() => data && ($('upd').textContent = 'dados ' + ago(data.generated)), 30000);
 
-function renderMacro(m) {
-  if (!m) return;
-  (m.fx || []).forEach((x, i) => {
+// cambio ao vivo direto do celular (AwesomeAPI); o data.json so serve de reserva
+let fxLive = null;
+function renderFx(list) {
+  (list || []).forEach((x, i) => {
     $('fx' + i).innerHTML = '<div class="lbl">' + x.n + '<span class="' + cls(x.c) + '">' + pct(x.c) + '</span></div><div class="v">' + f(x.v, 4) + '</div>' + spark(x.s, x.c < 0 ? '#f87171' : '#34d399');
   });
+}
+async function loadFx() {
+  try {
+    const A = 'https://economia.awesomeapi.com.br/json/';
+    const pairs = [['USD/BRL', 'USD-BRL', 'USDBRL'], ['EUR/BRL', 'EUR-BRL', 'EURBRL'], ['GBP/BRL', 'GBP-BRL', 'GBPBRL']];
+    const last = await (await fetch(A + 'last/USD-BRL,EUR-BRL,GBP-BRL', { cache: 'no-store' })).json();
+    const hist = await Promise.all(pairs.map((p) => fetch(A + 'daily/' + p[1] + '/22').then((r) => r.json())));
+    fxLive = pairs.map((p, i) => ({ n: p[0], v: +last[p[2]].bid, c: +last[p[2]].pctChange, s: hist[i].map((h) => +h.bid).reverse() }));
+    renderFx(fxLive);
+  } catch (_) { if (data && data.macro) renderFx(data.macro.fx); }
+}
+loadFx(); setInterval(loadFx, 5 * 60000);
+function renderMacro(m) {
+  if (!m) return;
+  if (!fxLive) renderFx(m.fx);
   const s = m.selic || {}, i = m.ipca || {};
   const ds = s.v != null && s.ago != null ? s.v - s.ago : null, di = i.v != null && i.ago != null ? i.v - i.ago : null;
   $('mac').innerHTML = '<div class="lbl">SELIC · IPCA<span style="font-weight:400">12 meses</span></div>' +

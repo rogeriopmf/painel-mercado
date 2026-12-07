@@ -168,14 +168,20 @@ def section_fiis():
 
 # ----------------------------------------------------------------- Cambio, Selic, IPCA
 def section_macro():
-    fx = []
-    last = get_json("https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,GBP-BRL")
-    for name, pair, key in (("USD/BRL", "USD-BRL", "USDBRL"), ("EUR/BRL", "EUR-BRL", "EURBRL"), ("GBP/BRL", "GBP-BRL", "GBPBRL")):
-        q = last[key]
-        hist = get_json(f"https://economia.awesomeapi.com.br/json/daily/{pair}/22")
-        fx.append({"n": name, "v": round(num(q["bid"]), 4), "c": round(num(q["pctChange"]), 2),
-                   "s": [round(num(h["bid"]), 4) for h in reversed(hist)]})
-    out = {"fx": fx}
+    # Cambio: o celular busca direto na AwesomeAPI (os servidores do GitHub costumam levar erro 429).
+    # Aqui e so uma reserva, para o caso de o celular nao conseguir.
+    out = {}
+    try:
+        fx = []
+        last = get_json("https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,GBP-BRL", tries=1)
+        for name, pair, key in (("USD/BRL", "USD-BRL", "USDBRL"), ("EUR/BRL", "EUR-BRL", "EURBRL"), ("GBP/BRL", "GBP-BRL", "GBPBRL")):
+            q = last[key]
+            hist = get_json(f"https://economia.awesomeapi.com.br/json/daily/{pair}/22", tries=1)
+            fx.append({"n": name, "v": round(num(q["bid"]), 4), "c": round(num(q["pctChange"]), 2),
+                       "s": [round(num(h["bid"]), 4) for h in reversed(hist)]})
+        out["fx"] = fx
+    except Exception as e:  # noqa: BLE001
+        log(f"cambio (reserva) indisponivel: {e}")
     today = datetime.now(BRT).date()
 
     def sgs(code, start):
@@ -195,6 +201,8 @@ def section_macro():
         out["ipca"] = {"v": ip[-1][1], "ago": ip[0][1], "ref": ip[-1][0].strftime("%m/%y")}
     except Exception as e:  # noqa: BLE001
         log(f"ipca: {e}")
+    if not out:
+        raise RuntimeError("macro sem dados")
     return out
 
 
@@ -267,6 +275,8 @@ def main():
         t0 = time.time()
         try:
             data[key] = fn()
+            for sub, val in (prev.get(key) or {}).items():
+                data[key].setdefault(sub, val)
             data[key]["at"] = int(time.time() * 1000)
             log(f"ok {key} ({time.time() - t0:.1f}s)")
         except Exception as e:  # noqa: BLE001
