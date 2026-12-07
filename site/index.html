@@ -43,6 +43,25 @@
   .it { padding:1.1vh 0 1.2vh; border-bottom:1px solid var(--line); cursor:pointer; }
   .it .tt { font-size:4.8vh; font-weight:700; line-height:1.12; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .it .mt { font-size:3vh; color:var(--mu); margin-top:.3vh; } .it .mt b { color:var(--or); font-weight:600; }
+  /* clima expandido: toque no quadro abre, toque de novo fecha */
+  .wx { cursor:pointer; }
+  #wxbig { position:fixed; inset:0; z-index:50; background:rgba(15,12,7,.72); display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .25s ease; }
+  #wxbig.on { opacity:1; pointer-events:auto; }
+  #wxbig .pan { width:94vw; height:90vh; background:var(--card); border-radius:3vh; padding:2.4vh 2.4vw; display:flex; flex-direction:column; gap:1.6vh; transform:scale(.94); transition:transform .25s ease; }
+  #wxbig.on .pan { transform:scale(1); }
+  .wb-now { display:flex; align-items:center; gap:2vw; }
+  .wb-now .i { font-size:11vh; line-height:1; } .wb-now .t { font-size:13vh; font-weight:700; line-height:1; }
+  .wb-now .d { font-size:3.6vh; color:var(--mu); line-height:1.35; } .wb-now .d b { color:var(--tx); font-size:4.4vh; }
+  .wb-now .x { margin-left:auto; display:grid; grid-template-columns:auto auto; gap:.6vh 1.6vw; font-size:3.2vh; color:var(--mu); }
+  .wb-now .x b { color:var(--tx); }
+  .wb-sec { font-size:2.8vh; color:var(--or); font-weight:700; letter-spacing:.1em; }
+  .wb-h { display:grid; grid-template-columns:repeat(12, 1fr); text-align:center; border-top:1px solid var(--line); padding-top:1vh; }
+  .wb-h .l { font-size:2.7vh; color:var(--mu); } .wb-h .i { font-size:4.2vh; } .wb-h .v { font-size:3.6vh; font-weight:700; } .wb-h .p { font-size:2.5vh; color:var(--bl); }
+  .wb-d { flex:1; display:grid; grid-template-columns:repeat(7, 1fr); gap:1vw; border-top:1px solid var(--line); padding-top:1vh; text-align:center; }
+  .wb-d > div { background:rgba(255,255,255,.03); border-radius:2vh; padding:1vh .4vw; display:flex; flex-direction:column; justify-content:space-around; }
+  .wb-d .l { font-size:3vh; color:var(--mu); font-weight:700; } .wb-d .i { font-size:5vh; }
+  .wb-d .v { font-size:3.8vh; font-weight:700; } .wb-d .v small { font-size:3vh; color:var(--mu); font-weight:400; } .wb-d .p { font-size:2.6vh; color:var(--bl); }
+  .wb-tip { font-size:2.3vh; color:var(--mu); text-align:center; }
   /* FIIs */
   .fiis { display:flex; flex-direction:column; gap:1.2vh; }
   .top { display:flex; justify-content:space-between; align-items:baseline; font-size:3.6vh; color:var(--mu); }
@@ -86,6 +105,7 @@
 <div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button><button class="tab rf" id="rf">↻ Atualizar</button></div>
 <button id="fs">⛶ tela cheia</button>
 <div id="upd"></div>
+<div id="wxbig"><div class="pan" id="wxpan"></div></div>
 <script src="app.js"></script>
 </body>
 </html>

@@ -143,20 +143,44 @@ const ICON = (c, day = 1) => c === 0 ? (day ? '☀️' : '🌙') : c <= 2 ? (day
 const DESC = (c) => c === 0 ? 'Céu limpo' : c <= 2 ? 'Parcialmente nublado' : c === 3 ? 'Encoberto' : c <= 48 ? 'Neblina' : c <= 57 ? 'Garoa' : c <= 67 ? 'Chuva' : c <= 77 ? 'Neve' : c <= 82 ? 'Pancadas de chuva' : c <= 86 ? 'Neve' : 'Tempestade';
 const DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const r0 = (n) => n == null ? '–' : Math.round(n) + '°';
+let wxData = null;
 async function weather() {
   try {
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=-23.55&longitude=-46.63' +
-      '&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day' +
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=America%2FSao_Paulo&forecast_days=5';
-    const w = await (await fetch(url)).json();
-    const cur = w.current, h = w.hourly, d = w.daily;
-    let st = h.time.findIndex((t) => t > cur.time); if (st < 0) st = 0;
-    const hrs = []; for (let i = st; i < h.time.length && hrs.length < 4; i += 3) hrs.push('<div><div class="l">' + h.time[i].slice(11, 13) + 'h' + (h.precipitation_probability[i] ? '<span class="p">' + h.precipitation_probability[i] + '%</span>' : '') + '</div><div class="v">' + ICON(h.weather_code[i], h.is_day[i]) + ' ' + r0(h.temperature_2m[i]) + '</div></div>');
-    const days = []; for (let i = 1; i < d.time.length && days.length < 3; i++) { const dt = new Date(d.time[i] + 'T12:00:00'); days.push('<div><div class="l">' + DOW[dt.getDay()] + '</div><div class="v">' + ICON(d.weather_code[i]) + ' ' + r0(d.temperature_2m_max[i]) + '<small>/' + r0(d.temperature_2m_min[i]) + '</small></div></div>'); }
-    $('wx').innerHTML = '<div class="now"><span class="i">' + ICON(cur.weather_code, cur.is_day) + '</span><span class="t">' + r0(cur.temperature_2m) + '</span><span class="d"><b>' + DESC(cur.weather_code) + '</b><br>São Paulo · ↑' + r0(d.temperature_2m_max[0]) + ' ↓' + r0(d.temperature_2m_min[0]) + '<br>sensação ' + r0(cur.apparent_temperature) + '</span></div>' +
-      '<div class="row" style="grid-template-columns:repeat(4,1fr)">' + hrs.join('') + '</div><div class="row" style="grid-template-columns:repeat(3,1fr)">' + days.join('') + '</div>';
+      '&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m' +
+      '&hourly=temperature_2m,weather_code,precipitation_probability,is_day' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max' +
+      '&timezone=America%2FSao_Paulo&forecast_days=7';
+    wxData = await (await fetch(url)).json();
+    renderWx();
   } catch (_) {}
 }
+function nextHourIdx(w) { const i = w.hourly.time.findIndex((t) => t > w.current.time); return i < 0 ? 0 : i; }
+function renderWx() {
+  const w = wxData; if (!w) return;
+  const cur = w.current, h = w.hourly, d = w.daily, st = nextHourIdx(w);
+  const hrs = []; for (let i = st; i < h.time.length && hrs.length < 4; i += 3) hrs.push('<div><div class="l">' + h.time[i].slice(11, 13) + 'h' + (h.precipitation_probability[i] ? '<span class="p">' + h.precipitation_probability[i] + '%</span>' : '') + '</div><div class="v">' + ICON(h.weather_code[i], h.is_day[i]) + ' ' + r0(h.temperature_2m[i]) + '</div></div>');
+  const days = []; for (let i = 1; i < d.time.length && days.length < 3; i++) { const dt = new Date(d.time[i] + 'T12:00:00'); days.push('<div><div class="l">' + DOW[dt.getDay()] + '</div><div class="v">' + ICON(d.weather_code[i]) + ' ' + r0(d.temperature_2m_max[i]) + '<small>/' + r0(d.temperature_2m_min[i]) + '</small></div></div>'); }
+  $('wx').innerHTML = '<div class="now"><span class="i">' + ICON(cur.weather_code, cur.is_day) + '</span><span class="t">' + r0(cur.temperature_2m) + '</span><span class="d"><b>' + DESC(cur.weather_code) + '</b><br>São Paulo · ↑' + r0(d.temperature_2m_max[0]) + ' ↓' + r0(d.temperature_2m_min[0]) + '<br>sensação ' + r0(cur.apparent_temperature) + '</span></div>' +
+    '<div class="row" style="grid-template-columns:repeat(4,1fr)">' + hrs.join('') + '</div><div class="row" style="grid-template-columns:repeat(3,1fr)">' + days.join('') + '</div>';
+  if ($('wxbig').classList.contains('on')) renderWxBig();
+}
+function renderWxBig() {
+  const w = wxData; if (!w) return;
+  const cur = w.current, h = w.hourly, d = w.daily, st = nextHourIdx(w);
+  const hm = (iso) => iso ? iso.slice(11, 16) : '–';
+  const hrs = []; for (let i = st; i < h.time.length && hrs.length < 12; i += 2) hrs.push('<div><div class="l">' + h.time[i].slice(11, 13) + 'h</div><div class="i">' + ICON(h.weather_code[i], h.is_day[i]) + '</div><div class="v">' + r0(h.temperature_2m[i]) + '</div><div class="p">' + (h.precipitation_probability[i] ? h.precipitation_probability[i] + '%' : '&nbsp;') + '</div></div>');
+  const days = d.time.map((t, i) => { const dt = new Date(t + 'T12:00:00'); return '<div><div class="l">' + (i === 0 ? 'hoje' : DOW[dt.getDay()]) + '</div><div class="i">' + ICON(d.weather_code[i]) + '</div><div class="v">' + r0(d.temperature_2m_max[i]) + '<small> / ' + r0(d.temperature_2m_min[i]) + '</small></div><div class="p">' + (d.precipitation_probability_max[i] ? '💧 ' + d.precipitation_probability_max[i] + '%' : '&nbsp;') + '</div></div>'; });
+  $('wxpan').innerHTML = '<div class="wb-now"><span class="i">' + ICON(cur.weather_code, cur.is_day) + '</span><span class="t">' + r0(cur.temperature_2m) + '</span>' +
+    '<span class="d"><b>' + DESC(cur.weather_code) + '</b><br>São Paulo · sensação ' + r0(cur.apparent_temperature) + '<br>hoje ↑' + r0(d.temperature_2m_max[0]) + ' ↓' + r0(d.temperature_2m_min[0]) + '</span>' +
+    '<div class="x"><span>Umidade</span><b>' + Math.round(cur.relative_humidity_2m) + '%</b><span>Vento</span><b>' + Math.round(cur.wind_speed_10m) + ' km/h</b>' +
+    '<span>UV máx.</span><b>' + Math.round(d.uv_index_max[0]) + '</b><span>Sol</span><b>' + hm(d.sunrise[0]) + ' – ' + hm(d.sunset[0]) + '</b></div></div>' +
+    '<div class="wb-sec">PRÓXIMAS 24 HORAS</div><div class="wb-h">' + hrs.join('') + '</div>' +
+    '<div class="wb-sec">PRÓXIMOS 7 DIAS</div><div class="wb-d">' + days.join('') + '</div>' +
+    '<div class="wb-tip">toque para fechar</div>';
+}
+$('wx').addEventListener('click', () => { if (!wxData) return; renderWxBig(); $('wxbig').classList.add('on'); });
+$('wxbig').addEventListener('click', () => $('wxbig').classList.remove('on'));
 weather(); setInterval(weather, 30 * 60000);
 load();
 
