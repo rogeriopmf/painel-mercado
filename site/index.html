@@ -45,10 +45,10 @@
   .it .mt { font-size:3vh; color:var(--mu); margin-top:.3vh; } .it .mt b { color:var(--or); font-weight:600; }
   /* clima expandido: toque no quadro abre, toque de novo fecha */
   .wx { cursor:pointer; }
-  #wxbig { position:fixed; inset:0; z-index:50; background:rgba(15,12,7,.72); display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .25s ease; }
-  #wxbig.on { opacity:1; pointer-events:auto; }
-  #wxbig .pan { width:94vw; height:90vh; background:var(--card); border-radius:3vh; padding:2.4vh 2.4vw; display:flex; flex-direction:column; gap:1.6vh; transform:scale(.94); transition:transform .25s ease; }
-  #wxbig.on .pan { transform:scale(1); }
+  .ovl { position:fixed; inset:0; z-index:50; background:rgba(15,12,7,.72); display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .25s ease; }
+  .ovl.on { opacity:1; pointer-events:auto; }
+  .ovl .pan { width:94vw; height:90vh; background:var(--card); border-radius:3vh; padding:2.4vh 2.4vw; display:flex; flex-direction:column; gap:1.6vh; transform:scale(.94); transition:transform .25s ease; }
+  .ovl.on .pan { transform:scale(1); }
   .wb-now { display:flex; align-items:center; gap:2vw; }
   .wb-now .i { font-size:11vh; line-height:1; } .wb-now .t { font-size:13vh; font-weight:700; line-height:1; }
   .wb-now .d { font-size:3.6vh; color:var(--mu); line-height:1.35; } .wb-now .d b { color:var(--tx); font-size:4.4vh; }
@@ -62,6 +62,16 @@
   .wb-d .l { font-size:3vh; color:var(--mu); font-weight:700; } .wb-d .i { font-size:5vh; }
   .wb-d .v { font-size:3.8vh; font-weight:700; } .wb-d .v small { font-size:3vh; color:var(--mu); font-weight:400; } .wb-d .p { font-size:2.6vh; color:var(--bl); }
   .wb-tip { font-size:2.3vh; color:var(--mu); text-align:center; }
+  /* Selic/IPCA expandido */
+  #mac { cursor:pointer; }
+  .mb-t { width:100%; border-collapse:collapse; flex:1; }
+  .mb-t th { font-size:3vh; color:var(--mu); font-weight:700; text-align:right; padding:1vh 1.4vw; border-bottom:1px solid var(--line); }
+  .mb-t th:first-child, .mb-t td:first-child { text-align:left; }
+  .mb-t td { font-size:5.2vh; font-weight:700; text-align:right; padding:1.2vh 1.4vw; border-bottom:1px solid var(--line); }
+  .mb-t td:first-child { color:var(--tx); } .mb-t td small { display:block; font-size:2.3vh; color:var(--mu); font-weight:400; }
+  .mb-t td.cur { color:var(--or); } .mb-t td.na { color:var(--mu); font-size:3vh; font-weight:400; }
+  .mb-h { display:flex; justify-content:space-between; align-items:baseline; }
+  .mb-h b { font-size:4.4vh; } .mb-h span { font-size:2.6vh; color:var(--mu); }
   /* FIIs */
   .fiis { display:flex; flex-direction:column; gap:1.2vh; }
   .top { display:flex; justify-content:space-between; align-items:baseline; font-size:3.6vh; color:var(--mu); }
@@ -105,7 +115,8 @@
 <div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button><button class="tab rf" id="rf">↻ Atualizar</button></div>
 <button id="fs">⛶ tela cheia</button>
 <div id="upd"></div>
-<div id="wxbig"><div class="pan" id="wxpan"></div></div>
+<div id="wxbig" class="ovl"><div class="pan" id="wxpan"></div></div>
+<div id="macbig" class="ovl"><div class="pan" id="macpan"></div></div>
 <script src="app.js"></script>
 </body>
 </html>

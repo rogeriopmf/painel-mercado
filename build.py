@@ -6,7 +6,7 @@ AwesomeAPI (cambio), Banco Central SGS (Selic, IPCA), Tesouro Transparente (NTN-
 RSS de Brazil Journal, Metro Quadrado, Valor, Pipeline e Valor Investe.
 Se uma fonte falhar, mantem a secao da ultima versao publicada.
 """
-import csv, gzip, io, json, os, re, sys, time, urllib.request, zipfile
+import csv, gzip, io, json, os, re, sys, time, urllib.parse, urllib.request, zipfile
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree as ET
@@ -201,6 +201,41 @@ def section_macro():
         out["ipca"] = {"v": ip[-1][1], "ago": ip[0][1], "ref": ip[-1][0].strftime("%m/%y")}
     except Exception as e:  # noqa: BLE001
         log(f"ipca: {e}")
+    # IGP-M e INCC acumulados em 12 meses (variacao mensal %, SGS 189 e 192)
+    def acc12(code):
+        v = sgs(code, today - timedelta(days=430))[-12:]
+        if len(v) < 12:
+            raise RuntimeError(f"sgs {code}: so {len(v)} meses")
+        prod = 1.0
+        for _, x in v:
+            prod *= 1 + x / 100
+        log(f"sgs {code} ultimos meses: {[x for _, x in v[-4:]]} -> 12m {round((prod - 1) * 100, 2)}%")
+        return round((prod - 1) * 100, 2), v[-1][0].strftime("%m/%y")
+    for key, code in (("igpm", 189), ("incc", 192)):
+        try:
+            val, ref = acc12(code)
+            out[key] = {"v": val, "ref": ref}
+        except Exception as e:  # noqa: BLE001
+            log(f"{key}: {e}")
+    # Projecoes do Focus (mediana, ultimo relatorio) para os proximos 3 anos
+    try:
+        years = [today.year + 1, today.year + 2, today.year + 3]
+        base = "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoAnuais"
+        proj, ref = {}, None
+        for ind in ("Selic", "IPCA", "IGP-M", "INCC"):
+            flt = urllib.parse.quote(f"Indicador eq '{ind}' and baseCalculo eq 0")
+            url = f"{base}?$filter={flt}&$orderby=Data%20desc&$top=40&$format=json&$select=Indicador,Data,DataReferencia,Mediana"
+            rows = get_json(url).get("value", [])
+            if not rows:
+                log(f"focus: sem dados para {ind}")
+                continue
+            last = rows[0]["Data"]
+            proj[ind] = {int(r["DataReferencia"]): round(float(r["Mediana"]), 2) for r in rows if r["Data"] == last and str(r["DataReferencia"]).isdigit()}
+            ref = ref or datetime.strptime(last, "%Y-%m-%d").strftime("%d/%m")
+            log(f"focus {ind} ({last}): {proj[ind]}")
+        out["focus"] = {"years": years, "ref": ref, "p": {k: {str(y): v.get(y) for y in years} for k, v in proj.items()}}
+    except Exception as e:  # noqa: BLE001
+        log(f"focus: {e}")
     if not out:
         raise RuntimeError("macro sem dados")
     return out

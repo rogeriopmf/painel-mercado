@@ -78,6 +78,7 @@ async function loadFx() {
 loadFx(); setInterval(loadFx, 5 * 60000);
 function renderMacro(m) {
   if (!m) return;
+  macData = m; if ($('macbig').classList.contains('on')) renderMacBig();
   if (!fxLive) renderFx(m.fx);
   const s = m.selic || {}, i = m.ipca || {};
   const ds = s.v != null && s.ago != null ? s.v - s.ago : null, di = i.v != null && i.ago != null ? i.v - i.ago : null;
@@ -179,6 +180,24 @@ function renderWxBig() {
     '<div class="wb-sec">PRÓXIMOS 7 DIAS</div><div class="wb-d">' + days.join('') + '</div>' +
     '<div class="wb-tip">toque para fechar</div>';
 }
+// ------------------------------------------------------------ Selic/IPCA expandido: atual (12 m) e Focus para 3 anos
+let macData = null;
+function renderMacBig() {
+  const m = macData || {}, fo = m.focus || {}, yrs = fo.years || [], P = fo.p || {};
+  const rows = [
+    ['Selic', m.selic && m.selic.v, 'meta hoje', 'Selic'],
+    ['IPCA', m.ipca && m.ipca.v, '12 m até ' + ((m.ipca || {}).ref || '–'), 'IPCA'],
+    ['IGP-M', m.igpm && m.igpm.v, '12 m até ' + ((m.igpm || {}).ref || '–'), 'IGP-M'],
+    ['INCC', m.incc && m.incc.v, '12 m até ' + ((m.incc || {}).ref || '–'), 'INCC'],
+  ];
+  const cell = (v) => v == null ? '<td class="na">sem projeção</td>' : '<td>' + f(v) + '%</td>';
+  $('macpan').innerHTML = '<div class="mb-h"><b>Juros e inflação</b><span>projeções: mediana do Focus (BC)' + (fo.ref ? ' de ' + fo.ref : '') + ' · fim de cada ano</span></div>' +
+    '<table class="mb-t"><tr><th></th><th>Atual</th>' + yrs.map((y) => '<th>' + y + '</th>').join('') + '</tr>' +
+    rows.map((r) => '<tr><td>' + r[0] + '</td><td class="cur">' + (r[1] == null ? '–' : f(r[1]) + '%') + '<small>' + r[2] + '</small></td>' + yrs.map((y) => cell((P[r[3]] || {})[y])).join('') + '</tr>').join('') +
+    '</table><div class="wb-tip">toque para fechar</div>';
+}
+$('mac').addEventListener('click', () => { if (!macData) return; renderMacBig(); $('macbig').classList.add('on'); });
+$('macbig').addEventListener('click', () => $('macbig').classList.remove('on'));
 $('wx').addEventListener('click', () => { if (!wxData) return; renderWxBig(); $('wxbig').classList.add('on'); });
 $('wxbig').addEventListener('click', () => $('wxbig').classList.remove('on'));
 weather(); setInterval(weather, 30 * 60000);
