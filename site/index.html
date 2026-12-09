@@ -93,6 +93,13 @@
   .tab.rf.busy { opacity:.5; }
   #upd { position:absolute; right:2vw; bottom:1.4vh; font-size:calc(var(--u)*2.2); color:var(--mu); }
   #fs { position:absolute; left:2vw; bottom:1vh; font:inherit; font-size:calc(var(--u)*2.4); color:var(--mu); background:transparent; border:0; }
+  /* iPad e telas mais quadradas: cartoes de FII mais altos -> fonte maior, sem vao */
+  @media (max-aspect-ratio: 17/10) {
+    .fc { justify-content:space-evenly; }
+    .fc .h { font-size:2.4vw; gap:1vw; }
+    .fc .m { font-size:2.75vw; gap:1.4vh 2.2vw; }
+    .fc .rec { font-size:1.7vw; }
+  }
 </style>
 </head>
 <body>
