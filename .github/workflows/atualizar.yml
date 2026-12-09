@@ -27,6 +27,8 @@ jobs:
           python-version: "3.12"
       - name: Coletar dados
         run: python build.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}  # canal privado dos alertas no app ntfy
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

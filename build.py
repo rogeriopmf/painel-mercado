@@ -3,7 +3,8 @@
 Roda no GitHub Actions a cada 30 min. So usa a biblioteca padrao do Python.
 Fontes: Yahoo Finance (FIIs, IFIX), CVM Dados Abertos (P/VP, PL, alavancagem),
 AwesomeAPI (cambio), Banco Central SGS (Selic, IPCA), Tesouro Transparente (NTN-B),
-RSS de Brazil Journal, Metro Quadrado, Valor, Pipeline e Valor Investe.
+RSS de Brazil Journal, Metro Quadrado, Valor, Pipeline e Valor Investe,
+FNET/B3 (documentos dos FIIs e ofertas). Alertas vao para o painel e para o ntfy.
 Se uma fonte falhar, mantem a secao da ultima versao publicada.
 """
 import csv, gzip, io, json, os, re, sys, time, urllib.parse, urllib.request, zipfile
@@ -40,11 +41,11 @@ FILTRO = re.compile(
     r"loteament|retrofit|multifamily|hotelaria", re.I)
 
 
-def get(url, timeout=40, tries=3):
+def get(url, timeout=40, tries=3, headers=None):
     last = None
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers=UA)
+            req = urllib.request.Request(url, headers={**UA, **(headers or {})})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 body = r.read()
             # alguns servidores (ex.: Pipeline) mandam gzip mesmo sem pedido
@@ -57,6 +58,9 @@ def get(url, timeout=40, tries=3):
 
 def get_json(url, **kw):
     return json.loads(get(url, **kw).decode("utf-8"))
+
+
+PREV = {}  # ultima versao publicada (preenchida em main)
 
 
 def num(x):
@@ -296,17 +300,203 @@ def section_news():
         out.append(x)
     if not out:
         raise RuntimeError("nenhum feed respondeu")
-    return {"items": out[:NEWS_MAX]}
+    return {"items": out[:NEWS_MAX], "deals": deals_from(out)}
 
+
+
+# ----------------------------------------------------------------- radar (FNET)
+FNET = "https://fnet.bmfbovespa.com.br/fnet/publico/"
+FNET_H = {"X-Requested-With": "XMLHttpRequest"}
+# categoria FNET -> rotulo curto (o resto, como informes e rendimentos, fica de fora)
+CATS = {"Fato Relevante": "Fato relevante", "Comunicado ao Mercado": "Comunicado",
+        "Oferta Pública de Distribuição de Cotas": "Oferta", "Atos de Deliberação do Administrador": "Ato do administrador",
+        "Laudo de Avaliação (Conclusão de Negócio)": "Laudo de avaliação", "Assembleia": "Assembleia",
+        "Oferta Pública de Aquisição de Cotas": "OPA"}
+LOGIS = re.compile(r"LOG|INDUSTR|GALP|ARMAZ", re.I)
+DEAL = re.compile(
+    r"galp(ão|ao|ões|oes)|log[ií]stic|sale.?(and.?)?lease.?back|\bSLB\b|built.?to.?suit|\bBTS\b|"
+    r"condom[ií]nios? (log|industr)|centros? de distribui|armaz[eé]ns?\b|\bindustria(l|is)\b|"
+    r"Cajamar|Extrema|Louveira|Jundia[ií]|Itapevi|Embu|Hortol[aâ]ndia|Cabreúva|Arujá|"
+    r"(compra|adquire|aquisi[cç][aã]o|vende|venda).{0,50}(galp|im[oó]ve|portf[oó]lio|ativos imobili)|"
+    r"\bFIIs?\b.{0,50}(compra|adquir|vend|emiss|capta)", re.I)
+
+
+def fnet(**params):
+    q = {"d": 0, "s": 0, "o[0][dataEntrega]": "desc", "tipoFundo": 1, **params}
+    j = get_json(FNET + "pesquisarGerenciadorDocumentosDados?" + urllib.parse.urlencode(q), headers=FNET_H, timeout=40)
+    return j.get("data") or []
+
+
+def fnet_ts(s):
+    try:
+        return int(datetime.strptime(s.strip(), "%d/%m/%Y %H:%M").replace(tzinfo=BRT).timestamp() * 1000)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def short_name(n):
+    n = re.sub(r"\s+", " ", n or "").strip()
+    m = re.split(r"\s*[-–]?\s*\b(FUNDO DE INVESTIMENTO|FII\b|FDO\b)", n, maxsplit=1, flags=re.I)
+    return (m[0].strip(" -–") or n)[:48]
+
+
+def section_radar():
+    now = int(time.time() * 1000)
+    docs, ok = [], 0
+    for t, cnpj in FUNDS.items():
+        try:
+            rows = fnet(l=25, cnpjFundo=re.sub(r"\D", "", cnpj))
+            ok += 1
+        except Exception as e:  # noqa: BLE001
+            log(f"fnet {t}: {e}")
+            continue
+        for r in rows:
+            cat = CATS.get((r.get("categoriaDocumento") or "").strip())
+            tipo = (r.get("tipoDocumento") or "").strip()
+            if not cat or r.get("status") != "AC":
+                continue
+            if cat == "Ato do administrador":
+                if "Emiss" not in tipo:
+                    continue
+                cat, tipo = "Emissão de cotas", ""
+            if tipo.startswith("Outros Comunicados"):
+                tipo = ""
+            a = fnet_ts(r.get("dataEntrega") or "")
+            if a < now - 120 * 86400000:
+                continue
+            docs.append({"id": r["id"], "t": t, "c": cat, "d": tipo, "a": a,
+                         "l": FNET + "visualizarDocumento?id=" + str(r["id"])})
+    if not ok:
+        raise RuntimeError("FNET nao respondeu")
+    docs.sort(key=lambda x: -x["a"])
+
+    offers = []
+    try:
+        seen = set()
+        for r in fnet(l=150, idCategoriaDocumento=8):
+            if r.get("status") != "AC":
+                continue
+            name = (r.get("descricaoFundo") or "").strip()
+            if name in seen:
+                continue  # fica so o documento mais recente de cada fundo
+            seen.add(name)
+            a = fnet_ts(r.get("dataEntrega") or "")
+            if a < now - 45 * 86400000:
+                continue
+            tk = re.sub(r"^FII\s+|;$", "", (r.get("informacoesAdicionais") or "").strip()).strip(" ;")
+            offers.append({"id": r["id"], "n": short_name(name), "k": tk, "d": (r.get("tipoDocumento") or "").strip(),
+                           "a": a, "g": bool(LOGIS.search(name)), "l": FNET + "visualizarDocumento?id=" + str(r["id"])})
+    except Exception as e:  # noqa: BLE001
+        log(f"fnet ofertas: {e}")
+        offers = (PREV.get("radar") or {}).get("offers", [])
+    return {"docs": docs[:40], "offers": offers[:40]}
+
+
+def deals_from(items):
+    """Noticias de negocio (galpao, SLB, BTS, logistica...), acumuladas por 21 dias."""
+    now = int(time.time() * 1000)
+    old = (PREV.get("news") or {}).get("deals", [])
+    out, seen = [], set()
+    for x in sorted(items + old, key=lambda x: -x["a"]):
+        if x["l"] in seen or x["a"] < now - 21 * 86400000 or not DEAL.search(x["t"]):
+            continue
+        seen.add(x["l"])
+        out.append(x)
+    return out[:30]
+
+
+# ----------------------------------------------------------------- alertas (painel + ntfy no celular)
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
+
+
+def ntfy(x):
+    if not NTFY_TOPIC:
+        return
+    body = {"topic": NTFY_TOPIC, "title": x["t"], "message": x["m"], "tags": [x.get("i", "bell")],
+            "priority": x.get("p", 3)}
+    if x.get("l"):
+        body["click"] = x["l"]
+    try:
+        req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json", **UA})
+        urllib.request.urlopen(req, timeout=20).read()
+    except Exception as e:  # noqa: BLE001
+        log(f"ntfy: {e}")
+
+
+def br(v, d=2):
+    return "–" if v is None else f"{v:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def section_alerts(data):
+    now = int(time.time() * 1000)
+    pa = PREV.get("alerts")
+    first = pa is None  # primeira execucao: so registra o estado, sem disparar uma enxurrada
+    pa = pa or {}
+    sent = {k: v for k, v in (pa.get("sent") or {}).items() if v > now - 10 * 86400000}
+    items = [x for x in (pa.get("items") or []) if x["a"] > now - 7 * 86400000]
+    new = []
+
+    def add(key, t, m, l=None, i="bell", p=3):
+        if key in sent:
+            return
+        sent[key] = now
+        new.append({"t": t, "m": m, "l": l, "i": i, "p": p, "a": now})
+
+    fi, pf = data.get("fiis") or {}, {r["t"]: r for r in (PREV.get("fiis") or {}).get("rows", [])}
+    day = (fi.get("upd") or "")[:5]
+    for r in fi.get("rows", []):
+        t, c, v = r["t"], r.get("c"), r.get("pvp")
+        if c is not None and c <= -3:
+            add(f"queda:{t}:{day}", f"{t} cai {br(c)}%", f"Cota R$ {br(r.get('p'))} · P/VP {br(v)} · DY {br(r.get('dy'), 1)}%",
+                i="chart_with_downwards_trend", p=4)
+        o = (pf.get(t) or {}).get("pvp")
+        if o is not None and v is not None and o >= 0.8 > v:
+            add(f"pvp:{t}:{day}", f"{t} com P/VP abaixo de 0,80", f"P/VP {br(v)} (antes {br(o)}) · cota R$ {br(r.get('p'))}",
+                i="mag")
+    ix = fi.get("ifix") or {}
+    if ix.get("c") is not None and ix["c"] <= -1.5:
+        add(f"ifix:{day}", f"IFIX cai {br(ix['c'])}%", f"IFIX em {br(ix.get('v'), 0)} pontos", i="chart_with_downwards_trend", p=4)
+
+    nt, pn = data.get("ntnb") or {}, {x["y"]: x for x in (PREV.get("ntnb") or {}).get("items", [])}
+    for x in nt.get("items", []):
+        o = (pn.get(x["y"]) or {}).get("r")
+        if o is None or x.get("r") is None:
+            continue
+        if o < 7.5 <= x["r"]:
+            add(f"ntnb:{x['y']}:{nt.get('ref')}:up", f"NTN-B {x['y']} passa de 7,50%", f"Taxa IPCA+ {br(x['r'])}% ({nt.get('ref')})", i="chart_with_upwards_trend")
+        elif o >= 7.5 > x["r"]:
+            add(f"ntnb:{x['y']}:{nt.get('ref')}:dn", f"NTN-B {x['y']} volta abaixo de 7,50%", f"Taxa IPCA+ {br(x['r'])}% ({nt.get('ref')})", i="chart_with_downwards_trend")
+
+    rd, pr = data.get("radar") or {}, PREV.get("radar")
+    if pr is not None:
+        old_docs = {d["id"] for d in pr.get("docs", [])}
+        for d in rd.get("docs", []):
+            if d["id"] not in old_docs and d["c"] in ("Fato relevante", "Emissão de cotas", "Oferta", "Laudo de avaliação", "OPA"):
+                add(f"doc:{d['id']}", f"{d['t']}: {d['c']}", d.get("d") or "Novo documento no FNET", d["l"], i="page_facing_up", p=4)
+        old_off = {d["id"] for d in pr.get("offers", [])}
+        for d in rd.get("offers", []):
+            if d["id"] not in old_off and d.get("g"):
+                add(f"of:{d['id']}", f"Oferta de FII logístico: {d['n']}", d.get("d") or "Oferta de cotas", d["l"], i="moneybag")
+
+    if first:
+        new = [{"t": "Painel conectado", "m": "Os alertas do painel de mercado vão chegar aqui.", "l": None, "i": "white_check_mark", "p": 3, "a": now}]
+    for x in new[:8]:
+        ntfy(x)
+    if new:
+        log(f"alertas novos: {len(new)}")
+    return {"items": (new + items)[:40], "sent": sent}
 
 # ----------------------------------------------------------------- main
 def main():
+    global PREV
     try:
         prev = get_json(PUBLISHED + "?t=" + str(int(time.time())), tries=1)
     except Exception:  # noqa: BLE001
         prev = {}
+    PREV = prev
     data = {"generated": int(time.time() * 1000)}
-    for key, fn in (("fiis", section_fiis), ("macro", section_macro), ("ntnb", section_ntnb), ("news", section_news)):
+    for key, fn in (("fiis", section_fiis), ("macro", section_macro), ("ntnb", section_ntnb), ("news", section_news), ("radar", section_radar)):
         t0 = time.time()
         try:
             data[key] = fn()
@@ -318,6 +508,12 @@ def main():
             log(f"FALHOU {key}: {e} -> mantendo a versao anterior")
             if key in prev:
                 data[key] = prev[key]
+    try:
+        data["alerts"] = section_alerts(data)
+    except Exception as e:  # noqa: BLE001
+        log(f"FALHOU alertas: {e}")
+        if "alerts" in prev:
+            data["alerts"] = prev["alerts"]
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))

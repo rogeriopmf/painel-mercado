@@ -54,7 +54,7 @@ setInterval(load, 5 * 60000);
 function render() {
   if (!data) return;
   $('upd').textContent = 'dados ' + ago(data.generated);
-  renderMacro(data.macro); renderNtnb(data.ntnb); renderNews(data.news); renderFiis(data.fiis);
+  renderMacro(data.macro); renderNtnb(data.ntnb); renderNews(data.news); renderFiis(data.fiis); renderRadar(data);
 }
 setInterval(() => data && ($('upd').textContent = 'dados ' + ago(data.generated)), 30000);
 
@@ -113,6 +113,23 @@ function renderFiis(d) {
   }).join('');
 }
 
+
+// ------------------------------------------------------------ Radar: fatos relevantes, negocios, ofertas e alertas
+const DEAL = /galp(ão|ao|ões|oes)|log[ií]stic|sale.?(and.?)?lease.?back|\bSLB\b|built.?to.?suit|\bBTS\b|condom[ií]nios? (log|industr)|centros? de distribui|armaz[eé]ns?\b|\bindustria(l|is)\b|Cajamar|Extrema|Louveira|Jundia[ií]|Itapevi|Embu|Hortol[aâ]ndia|Cabreúva|Arujá|(compra|adquire|aquisi[cç][aã]o|vende|venda).{0,50}(galp|im[oó]ve|portf[oó]lio|ativos imobili)|\bFIIs?\b.{0,50}(compra|adquir|vend|emiss|capta)/i;
+const dt = (ms) => { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0'); };
+const ICO = { chart_with_downwards_trend: '📉', chart_with_upwards_trend: '📈', mag: '🔎', page_facing_up: '📄', moneybag: '💰', white_check_mark: '✅', bell: '🔔' };
+function fill(id, arr, row, empty) {
+  $(id).innerHTML = arr && arr.length ? arr.map(row).join('') : '<div class="rempty">' + empty + '</div>';
+}
+function renderRadar(d) {
+  const r = d.radar || {}, n = d.news || {}, a = d.alerts || {};
+  fill('rdoc', r.docs, (x) => '<div class="ri" data-l="' + esc(x.l) + '"><div class="tt"><span class="tg">' + x.t.slice(0, 4) + '</span>' + esc(x.c) + (x.d ? ' · ' + esc(x.d) : '') + '</div><div class="mt">' + dt(x.a) + ' · ' + ago(x.a) + '</div></div>', 'nenhum documento novo nos últimos 120 dias');
+  fill('rdeal', n.deals, (x) => '<div class="ri" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · ' + ago(x.a) + '</div></div>', 'nenhuma notícia de negócio nos últimos 21 dias');
+  fill('roff', r.offers, (x) => '<div class="ri' + (x.g ? ' hi' : '') + '" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.n) + (x.k ? ' <small style="font-weight:400;color:var(--mu)">' + esc(x.k) + '</small>' : '') + '</div><div class="mt"><b>' + esc(x.d || 'Oferta') + '</b> · ' + dt(x.a) + '</div></div>', 'nenhuma oferta nos últimos 45 dias');
+  fill('ralr', a.items, (x) => '<div class="ri"' + (x.l ? ' data-l="' + esc(x.l) + '"' : '') + '><div class="tt">' + (ICO[x.i] || '🔔') + ' ' + esc(x.t) + '</div><div class="mt">' + esc(x.m || '') + ' · ' + ago(x.a) + '</div></div>', 'nenhum alerta nos últimos 7 dias');
+}
+document.querySelector('.radar').addEventListener('click', (e) => { const el = e.target.closest('.ri[data-l]'); if (el) window.open(el.dataset.l, '_blank', 'noopener'); });
+
 // ------------------------------------------------------------ noticias: rolagem livre + avanco automatico
 const list = $('list');
 let newsKey = '', pausedUntil = 0, pendingNews = null;
@@ -126,7 +143,7 @@ function renderNews(n, force) {
   if (key === newsKey && !force) { [...list.querySelectorAll('.it .ag')].forEach((el, i) => (el.textContent = ago(n.items[i].a))); return; }
   if (paused() && newsKey) { pendingNews = n; return; }
   newsKey = key;
-  list.innerHTML = n.items.map((x) => '<div class="it" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · <span class="ag">' + ago(x.a) + '</span></div></div>').join('');
+  list.innerHTML = n.items.map((x) => '<div class="it' + (DEAL.test(x.t) ? ' deal' : '') + '" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · <span class="ag">' + ago(x.a) + '</span></div></div>').join('');
   list.scrollTop = 0;
 }
 setInterval(() => {

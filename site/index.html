@@ -93,6 +93,17 @@
   .tab.rf.busy { opacity:.5; }
   #upd { position:absolute; right:2vw; bottom:1.4vh; font-size:calc(var(--u)*2.2); color:var(--mu); }
   #fs { position:absolute; left:2vw; bottom:1vh; font:inherit; font-size:calc(var(--u)*2.4); color:var(--mu); background:transparent; border:0; }
+  /* Radar: 4 quadros com listas roláveis */
+  .radar { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:1.8vh 1vw; }
+  .rc .hd { font-size:calc(var(--u)*3); font-weight:700; letter-spacing:.12em; color:var(--or); display:flex; justify-content:space-between; align-items:baseline; gap:1vw; }
+  .rc .hd small { font-size:calc(var(--u)*2.4); color:var(--mu); letter-spacing:0; font-weight:400; }
+  .rl { flex:1; min-height:0; overflow-y:auto; margin-top:.6vh; -webkit-overflow-scrolling:touch; }
+  .ri { padding:.9vh 0; border-bottom:1px solid var(--line); cursor:pointer; }
+  .ri .tt { font-size:calc(var(--u)*3.8); font-weight:700; line-height:1.15; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .ri .mt { font-size:calc(var(--u)*2.7); color:var(--mu); margin-top:.2vh; } .ri .mt b { color:var(--or); font-weight:600; }
+  .ri.hi .tt, .it.deal .tt { color:#fbbf24; }
+  .ri .tg { font-size:calc(var(--u)*2.4); color:var(--bg); background:var(--or); border-radius:.6vh; padding:0 .5vw; margin-right:.5vw; font-weight:700; vertical-align:middle; }
+  .rempty { font-size:calc(var(--u)*2.8); color:var(--mu); padding-top:1vh; }
   /* iPad e telas mais quadradas: cartoes de FII mais altos -> fonte maior, sem vao */
   @media (max-aspect-ratio: 17/10) {
     .fc { justify-content:space-evenly; }
@@ -120,8 +131,14 @@
     <div class="top"><div>IFIX<b id="ix">–</b><span id="ixc"></span></div><div id="fu"></div></div>
     <div class="grid" id="grid"></div>
   </section>
+  <section class="view radar">
+    <div class="card rc"><div class="hd">FATOS RELEVANTES<small>seus 9 FIIs · FNET</small></div><div class="rl" id="rdoc"></div></div>
+    <div class="card rc"><div class="hd">NEGÓCIOS<small>galpões, SLB, BTS, logística · 21 dias</small></div><div class="rl" id="rdeal"></div></div>
+    <div class="card rc"><div class="hd">OFERTAS DE FII<small>mercado · 45 dias · logístico em dourado</small></div><div class="rl" id="roff"></div></div>
+    <div class="card rc"><div class="hd">ALERTAS<small>7 dias · também no celular</small></div><div class="rl" id="ralr"></div></div>
+  </section>
 </div>
-<div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button><button class="tab rf" id="rf">↻ Atualizar</button></div>
+<div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button><button class="tab" data-v="2">Radar</button><button class="tab rf" id="rf">↻ Atualizar</button></div>
 <button id="fs">⛶ tela cheia</button>
 <div id="upd"></div>
 <div id="wxbig" class="ovl"><div class="pan" id="wxpan"></div></div>
