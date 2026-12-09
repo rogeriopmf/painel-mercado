@@ -115,7 +115,7 @@ function renderFiis(d) {
 
 
 // ------------------------------------------------------------ Radar: fatos relevantes, negocios, ofertas e alertas
-const DEAL = /galp(ão|ao|ões|oes)|log[ií]stic|sale.?(and.?)?lease.?back|\bSLB\b|built.?to.?suit|\bBTS\b|condom[ií]nios? (log|industr)|centros? de distribui|armaz[eé]ns?\b|\bindustria(l|is)\b|Cajamar|Extrema|Louveira|Jundia[ií]|Itapevi|Embu|Hortol[aâ]ndia|Cabreúva|Arujá|(compra|adquire|aquisi[cç][aã]o|vende|venda).{0,50}(galp|im[oó]ve|portf[oó]lio|ativos imobili)|\bFIIs?\b.{0,50}(compra|adquir|vend|emiss|capta)/i;
+const DEAL = /galp(ão|ao|ões|oes)|log[ií]stic|sale.?(and.?)?lease.?back|\bSLB\b|built.?to.?suit|\bBTS\b|condom[ií]nios? (log|industr)|centros? de distribui|armaz[eé]ns?\b|\bindustria(l|is)\b|data ?cent|Cajamar|Extrema|Louveira|Jundia[ií]|Itapevi|Embu das|Hortol[aâ]ndia|Cabreúva|Arujá|(compra|adquire|aquisi[cç][aã]o|vende|venda).{0,50}(galp|portf[oó]lio (imobili|log)|ativos imobili|im[oó]veis (comerciais|corporativ|log|industr))|\bFIIs?\b.{0,50}(compra|adquir|vend|emiss|capta)/i;
 const dt = (ms) => { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0'); };
 const ICO = { chart_with_downwards_trend: '📉', chart_with_upwards_trend: '📈', mag: '🔎', page_facing_up: '📄', moneybag: '💰', white_check_mark: '✅', bell: '🔔' };
 function fill(id, arr, row, empty) {

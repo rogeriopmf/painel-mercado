@@ -315,10 +315,13 @@ CATS = {"Fato Relevante": "Fato relevante", "Comunicado ao Mercado": "Comunicado
 LOGIS = re.compile(r"LOG|INDUSTR|GALP|ARMAZ", re.I)
 DEAL = re.compile(
     r"galp(ão|ao|ões|oes)|log[ií]stic|sale.?(and.?)?lease.?back|\bSLB\b|built.?to.?suit|\bBTS\b|"
-    r"condom[ií]nios? (log|industr)|centros? de distribui|armaz[eé]ns?\b|\bindustria(l|is)\b|"
-    r"Cajamar|Extrema|Louveira|Jundia[ií]|Itapevi|Embu|Hortol[aâ]ndia|Cabreúva|Arujá|"
-    r"(compra|adquire|aquisi[cç][aã]o|vende|venda).{0,50}(galp|im[oó]ve|portf[oó]lio|ativos imobili)|"
+    r"condom[ií]nios? (log|industr)|centros? de distribui|armaz[eé]ns?\b|\bindustria(l|is)\b|data ?cent|"
+    r"Cajamar|Extrema|Louveira|Jundia[ií]|Itapevi|Embu das|Hortol[aâ]ndia|Cabreúva|Arujá|"
+    r"(compra|adquire|aquisi[cç][aã]o|vende|venda).{0,50}(galp|portf[oó]lio (imobili|log)|ativos imobili|im[oó]veis (comerciais|corporativ|log|industr))|"
     r"\bFIIs?\b.{0,50}(compra|adquir|vend|emiss|capta)", re.I)
+
+
+OFFER_DOC = re.compile(r"In[ií]cio|Aviso ao Mercado|Encerramento|Prospecto|Modifica|Comunicado|Resultado|Suspens|Cancel", re.I)
 
 
 def fnet(**params):
@@ -336,6 +339,7 @@ def fnet_ts(s):
 
 def short_name(n):
     n = re.sub(r"\s+", " ", n or "").strip()
+    n = re.sub(r"^(FUNDO DE INVESTIMENTO IMOBILI[AÁ]RIO|FDO\.? INV\.? IMOB\.?)\s*[-–]?\s*(FII\b)?\s*[-–]?\s*", "", n, flags=re.I)
     m = re.split(r"\s*[-–]?\s*\b(FUNDO DE INVESTIMENTO|FII\b|FDO\b)", n, maxsplit=1, flags=re.I)
     return (m[0].strip(" -–") or n)[:48]
 
@@ -374,7 +378,7 @@ def section_radar():
     try:
         seen = set()
         for r in fnet(l=150, idCategoriaDocumento=8):
-            if r.get("status") != "AC":
+            if r.get("status") != "AC" or not OFFER_DOC.search(r.get("tipoDocumento") or ""):
                 continue
             name = (r.get("descricaoFundo") or "").strip()
             if name in seen:
