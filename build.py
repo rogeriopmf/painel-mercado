@@ -340,6 +340,7 @@ def fnet_ts(s):
 def short_name(n):
     n = re.sub(r"\s+", " ", n or "").strip()
     n = re.sub(r"^(FUNDO DE INVESTIMENTO IMOBILI[AÁ]RIO|FDO\.? INV\.? IMOB\.?)\s*[-–]?\s*(FII\b)?\s*[-–]?\s*", "", n, flags=re.I)
+    n = re.sub(r"\s*[-–]?\s*RESP(ONSABILIDADE|\.)? LIMITADA.*$|\s*[-–]\s*RL$", "", n, flags=re.I)
     m = re.split(r"\s*[-–]?\s*\b(FUNDO DE INVESTIMENTO|FII\b|FDO\b)", n, maxsplit=1, flags=re.I)
     return (m[0].strip(" -–") or n)[:48]
 
