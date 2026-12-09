@@ -9,9 +9,10 @@
 <title>Painel de mercado</title>
 <style>
   :root { --u:min(1vh,.46vw); --bg:#1d1810; --card:#2a2519; --line:#3a3426; --tx:#ede6d6; --mu:#9a917f; --or:#f59e0b; --up:#34d399; --dn:#f87171; --bl:#60a5fa; }
+  @supports (height:1dvh) { :root { --u:min(1dvh,.46vw); } }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:radial-gradient(ellipse at 40% 30%, #2b2414, var(--bg)); color:var(--tx); font-family:system-ui, Roboto, sans-serif; overflow:hidden; -webkit-tap-highlight-color:transparent; }
-  .views { height:calc(100vh - 6vh); display:flex; transition:transform .35s ease; }
+  html, body { margin:0; height:100%; height:100dvh; background:radial-gradient(ellipse at 40% 30%, #2b2414, var(--bg)); color:var(--tx); font-family:system-ui, Roboto, sans-serif; overflow:hidden; -webkit-tap-highlight-color:transparent; }
+  .views { height:calc(100vh - 6vh); height:calc(100dvh - 6dvh); display:flex; transition:transform .35s ease; }
   .view { flex:0 0 100vw; height:100%; padding:2vh 2vw 1vh; }
   .card { background:var(--card); border-radius:2.4vh; padding:1.6vh 1.4vw; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
   .lbl { font-size:calc(var(--u)*3); color:var(--mu); font-weight:700; display:flex; justify-content:space-between; align-items:baseline; gap:1vw; }
@@ -85,7 +86,7 @@
   .fc .m div { display:flex; justify-content:space-between; white-space:nowrap; } .fc .m span { color:var(--tx); font-weight:700; }
   .fc .rec { font-size:calc(var(--u)*2.8); color:#fbbf24; text-align:right; }
   /* barra inferior */
-  .bar { height:6vh; display:flex; justify-content:center; align-items:center; gap:1.5vw; }
+  .bar { height:6vh; height:6dvh; padding-bottom:env(safe-area-inset-bottom); display:flex; justify-content:center; align-items:center; gap:1.5vw; }
   .tab { font:inherit; font-size:calc(var(--u)*2.8); color:var(--mu); background:transparent; border:1px solid var(--line); border-radius:3vh; padding:.6vh 1.6vw; }
   .tab.on { color:var(--tx); background:var(--card); border-color:var(--card); }
   .tab.rf { color:var(--or); border-color:var(--or); margin-left:2vw; }
