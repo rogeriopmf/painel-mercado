@@ -479,13 +479,14 @@ def section_alerts(data):
             if d["id"] not in old_off and d.get("g"):
                 add(f"of:{d['id']}", f"Oferta de FII logístico: {d['n']}", d.get("d") or "Oferta de cotas", d["l"], i="moneybag")
 
-    if first:
-        new = [{"t": "Painel conectado", "m": "Os alertas do painel de mercado vão chegar aqui.", "l": None, "i": "white_check_mark", "p": 3, "a": now}]
+    if first or (NTFY_TOPIC and not pa.get("on")):  # 1a execucao, ou celular recem-conectado
+        new = [x for x in new if first is False and x["t"] != "Painel conectado"] if not first else []
+        new.insert(0, {"t": "Painel conectado", "m": "Os alertas do painel de mercado vão chegar aqui.", "l": None, "i": "white_check_mark", "p": 3, "a": now})
     for x in new[:8]:
         ntfy(x)
     if new:
         log(f"alertas novos: {len(new)}")
-    return {"items": (new + items)[:40], "sent": sent}
+    return {"items": (new + items)[:40], "sent": sent, "on": bool(NTFY_TOPIC)}
 
 # ----------------------------------------------------------------- main
 def main():
