@@ -7,7 +7,7 @@ RSS de Brazil Journal, Metro Quadrado, Valor, Pipeline e Valor Investe,
 FNET/B3 (documentos dos FIIs e ofertas). Alertas vao para o painel e para o ntfy.
 Se uma fonte falhar, mantem a secao da ultima versao publicada.
 """
-import base64, csv, gzip, html, io, json, os, re, sys, time, urllib.parse, urllib.request, zipfile
+import base64, csv, gzip, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree as ET
@@ -387,8 +387,18 @@ def ia_summary(head, txt):
             "messages": [{"role": "system", "content": SYS}, {"role": "user", "content": head + "\n\n" + txt}]}
     req = urllib.request.Request(GH_MODELS, data=json.dumps(body).encode("utf-8"), headers={
         "Authorization": "Bearer " + GH_TOKEN, "Content-Type": "application/json", "Accept": "application/json"})
-    j = json.loads(urllib.request.urlopen(req, timeout=60).read().decode("utf-8"))
-    o = json.loads(j["choices"][0]["message"]["content"])
+    try:
+        raw = urllib.request.urlopen(req, timeout=60).read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read()[:300]!r}")
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    try:
+        j = json.loads(raw.decode("utf-8"))
+        c = j["choices"][0]["message"]["content"]
+        o = json.loads(re.search(r"\{.*\}", c, re.S).group(0))
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"resposta inesperada: {raw[:300]!r}") from e
     return re.sub(r"[.\s]+$", "", str(o.get("k", "")).strip())[:60], str(o.get("r", "")).strip()[:900]
 
 
