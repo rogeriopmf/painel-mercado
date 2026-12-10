@@ -356,7 +356,7 @@ def short_name(n):
 # ----------------------------------------------------------------- resumos dos documentos (FNET -> texto -> regras)
 # Resumo extrativo (primeiras frases do comunicado) e rotulo curto por regras: sem IA externa e sem custo.
 BUDGET = {"txt": 16}  # documentos lidos por execucao (roda a cada 30 min); o que ja foi resumido fica guardado
-SUMMARY_VER = 4
+SUMMARY_VER = 5
 
 RULES = [  # (rotulo, regex) na ordem de prioridade; {n} vira "galpão" ou "imóvel"
     ("Cessão de direitos", r"\bcess[aã]o (onerosa|de direitos|dos direitos)"),
@@ -435,6 +435,9 @@ def rule_summary(txt):
             if h:
                 body = body[h.end():]
     body = body[:1].upper() + body[1:]
+    # tira numeros por extenso entre parenteses: "R$ 35.931.641,15 (trinta e cinco milhoes, ...)" -> "R$ 35.931.641,15"
+    body = re.sub(r"\s*\((?=[^)]{6,200}\))[^)0-9]*\b(mil|milh|bilh|reais|centavos|por cento|inteiros|metros|um|dois|três|cinco|dez|cem)\w*[^)0-9]*\)", "", body, flags=re.I)
+    body = re.sub(r"\s+([,.;)])", r"\1", body)
     sents = re.split(r"(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ(\"“])", body)
     keep, size = [], 0
     for sn in sents:
