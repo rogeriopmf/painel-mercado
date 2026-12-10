@@ -1,3 +1,4 @@
+if (navigator.standalone === true) document.documentElement.classList.add('ios-app');  // app da Tela de Inicio no iPad
 // Painel de mercado (versao nuvem). Le data.json (gerado pelo GitHub Actions) e a previsao do Open-Meteo.
 const $ = (id) => document.getElementById(id);
 const f = (n, d = 2) => n == null ? '–' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
