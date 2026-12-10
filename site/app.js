@@ -15,13 +15,13 @@ function spark(s, col) {
 
 // ------------------------------------------------------------ telas (Mercado / FIIs)
 let view = 0;
-function go(v) { view = v; $('views').style.transform = 'translateX(-' + v * 100 + 'vw)'; document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
+function go(v) { view = v; $('views').parentElement.scrollLeft = 0; $('views').style.transform = 'translateX(-' + v * 100 + 'vw)'; document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
 document.querySelectorAll('.tab[data-v]').forEach((b) => b.onclick = () => go(+b.dataset.v));
 if (location.hash === '#fiis') go(1);
 window.addEventListener('hashchange', () => go(location.hash === '#fiis' ? 1 : 0));
 let sx = null, sy = null;
-document.addEventListener('touchstart', (e) => { if (e.target.closest('.list')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(dx < 0 ? 1 : 0); sx = null; });
+document.addEventListener('touchstart', (e) => { if (e.target.closest('.list, .td-ls, .rl, input')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(3, view + (dx < 0 ? 1 : -1)))); sx = null; });
 
 // ------------------------------------------------------------ tela cheia + tela sempre acesa
 let lock = null;
@@ -228,3 +228,12 @@ $('rf').onclick = async () => {
   b.classList.remove('busy'); b.textContent = '✓ Atualizado';
   setTimeout(() => (b.textContent = '↻ Atualizar'), 2500);
 };
+
+// ------------------------------------------------------------ Tarefas (lista no repositorio privado painel-todo)
+const tok = { get: () => { try { return localStorage.getItem('todoToken') || ''; } catch (_) { return ''; } },
+  set: (v) => { try { localStorage.setItem('todoToken', v); } catch (_) {} } };
+const todo = mountTodo($('todo'), { token: tok.get, onNeedToken: () => $('tk').classList.add('on') });
+$('tks').onclick = () => { const v = $('tki').value.trim(); if (!v) return; tok.set(v); $('tki').value = ''; $('tk').classList.remove('on'); todo.refresh(); };
+$('tkc').onclick = () => $('tk').classList.toggle('on');
+// o teclado do iPad pode rolar a pagina de lado ao focar o campo: ao sair do campo, volta para a tela certa
+document.addEventListener('focusout', () => setTimeout(() => go(view), 50));
