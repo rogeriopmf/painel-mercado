@@ -356,11 +356,14 @@ def short_name(n):
 # ----------------------------------------------------------------- resumos dos documentos (FNET -> texto -> regras)
 # Resumo extrativo (primeiras frases do comunicado) e rotulo curto por regras: sem IA externa e sem custo.
 BUDGET = {"txt": 16}  # documentos lidos por execucao (roda a cada 30 min); o que ja foi resumido fica guardado
-SUMMARY_VER = 3
+SUMMARY_VER = 4
 
 RULES = [  # (rotulo, regex) na ordem de prioridade; {n} vira "galpão" ou "imóvel"
-    ("Venda {n}", r"\b(venda|alienação|alienar|vendeu|alienou)\b.{0,120}\b(im[oó]ve|galp|ativo|empreendimento|condom[ií]nio|terreno)"),
-    ("Aquisição {n}", r"\b(aquisição|adquiri[ru]|adquiriu|compra d[eoa]|comprou)\b.{0,120}\b(im[oó]ve|galp|ativo|empreendimento|condom[ií]nio|terreno|participação)"),
+    ("Cessão de direitos", r"\bcess[aã]o (onerosa|de direitos|dos direitos)"),
+    ("Ação judicial", r"\b(ação (judicial|indenizatória|de despejo)|processo judicial|foi citado)"),
+    ("Venda {n}", r"\b(venda|alienação|alienar|vendeu|alienou)\b"),
+    ("Aquisição {n}", r"\b(aquisição|adquiri\w*|comprou)\b"),
+    ("Incorporação de fundo", r"\bincorporação\b.{0,80}\bfundo"),
     ("Distrato inquilino", r"\b(desocupaç|rescis[aã]o|distrato|denúncia do contrato|devolução d[oa] (im[oó]vel|área|galp))"),
     ("Inadimplência inquilino", r"\binadimpl"),
     ("Revisão de aluguel", r"\b(revisional|revis[aã]o d[oe] (valor do )?aluguel|renegocia)"),
@@ -374,6 +377,8 @@ RULES = [  # (rotulo, regex) na ordem de prioridade; {n} vira "galpão" ou "imó
     ("Obra ou expansão", r"\b(expansão|ampliação|obras?|construção|built.to.suit)\b"),
     ("Rendimentos", r"\b(rendimentos?|distribuição)\b"),
     ("Assembleia", r"\bassembleia\b"),
+    ("Apresentação de resultados", r"\b(apresentação|teleconferência|webcast|live)\b.{0,60}\bresultado"),
+    ("Vídeo da gestora", r"\bvídeo\b"),
 ]
 UFS = "AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split()
 
@@ -447,9 +452,9 @@ def rule_summary(txt):
     for i, (lb, rx) in enumerate(RULES):
         mm = re.search(rx, focus, re.I)
         if mm:
-            hits.append((lb in ("Rendimentos", "Assembleia"), mm.start(), i, lb))
+            hits.append((lb in ("Rendimentos", "Assembleia", "Obra ou expansão"), mm.start(), i, lb))
     label = min(hits)[3] if hits else ""
-    noun = "galpão" if re.search(r"galp", focus, re.I) else "imóvel"
+    noun = "galpão" if re.search(r"galp", focus, re.I) else "portfólio" if re.search(r"portf[oó]lio", focus[:600], re.I) else "imóvel"
     label = label.replace("{n}", noun)
     if label:
         ufs = []
