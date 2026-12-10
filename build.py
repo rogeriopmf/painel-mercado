@@ -7,7 +7,7 @@ RSS de Brazil Journal, Metro Quadrado, Valor, Pipeline e Valor Investe,
 FNET/B3 (documentos dos FIIs e ofertas). Alertas vao para o painel e para o ntfy.
 Se uma fonte falhar, mantem a secao da ultima versao publicada.
 """
-import csv, gzip, io, json, os, re, sys, time, urllib.parse, urllib.request, zipfile
+import base64, csv, gzip, html, io, json, os, re, sys, time, urllib.parse, urllib.request, zipfile
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree as ET
@@ -271,6 +271,12 @@ def section_ntnb():
 
 
 # ----------------------------------------------------------------- Noticias (RSS)
+def clean_desc(d):
+    d = html.unescape(re.sub(r"<[^>]+>", " ", d or ""))
+    d = re.sub(r"\s+", " ", d).strip()
+    return d[:600] + ("…" if len(d) > 600 else "")
+
+
 def section_news():
     items = []
     for name, url, filt in FEEDS:
@@ -291,7 +297,7 @@ def section_news():
                 ts = int(parsedate_to_datetime(it.findtext("pubDate")).timestamp() * 1000)
             except Exception:  # noqa: BLE001
                 ts = 0
-            items.append({"t": title, "s": name, "l": link, "a": ts})
+            items.append({"t": title, "s": name, "l": link, "a": ts, "d": clean_desc(desc)})
     seen, out = set(), []
     for x in sorted(items, key=lambda x: -x["a"]):
         if x["t"] in seen:
@@ -300,7 +306,8 @@ def section_news():
         out.append(x)
     if not out:
         raise RuntimeError("nenhum feed respondeu")
-    return {"items": out[:NEWS_MAX], "deals": deals_from(out)}
+    deals = deals_from(out)
+    return {"items": [{k: v for k, v in x.items() if k != "d"} for x in out[:NEWS_MAX]], "deals": deals}
 
 
 
@@ -343,6 +350,76 @@ def short_name(n):
     n = re.sub(r"\s*[-–]?\s*RESP(ONSABILIDADE|\.)? LIMITADA.*$|\s*[-–]\s*RL$", "", n, flags=re.I)
     m = re.split(r"\s*[-–]?\s*\b(FUNDO DE INVESTIMENTO|FII\b|FDO\b)", n, maxsplit=1, flags=re.I)
     return (m[0].strip(" -–") or n)[:48]
+
+
+
+# ----------------------------------------------------------------- resumos dos documentos (FNET -> texto -> IA do GitHub)
+GH_MODELS = "https://models.github.ai/inference/chat/completions"
+GH_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+BUDGET = {"txt": 16, "ia": 16}  # por execucao (roda a cada 30 min); o que ja foi resumido fica guardado
+SYS = ("Você resume documentos de fundos imobiliários (FIIs) para um consultor de real estate industrial e logístico. "
+       "Responda só com JSON {\"k\": \"...\", \"r\": \"...\"}. "
+       "k: rótulo telegráfico de no máximo 6 palavras, em português, sem ponto final, como 'Venda galpão SP e MG', "
+       "'Distrato inquilino galpão MG', 'Revisão de aluguel', 'Nova emissão R$ 500 mi', 'Aquisição galpão Cajamar'. "
+       "r: resumo factual de 2 a 4 frases, com os números que importam (valores, área, cap rate, inquilino, prazos, impacto por cota). "
+       "Use só o que está no texto; se o texto não disser, não invente.")
+
+
+def fnet_text(doc_id):
+    raw = get(FNET + f"exibirDocumento?id={doc_id}&cvm=true", headers=FNET_H, timeout=60).strip()
+    b = raw
+    if not (b[:4] == b"%PDF" or b[:1] == b"<"):
+        try:
+            b = base64.b64decode(raw)
+        except Exception:  # noqa: BLE001
+            b = raw
+    if b[:4] == b"%PDF":
+        from pypdf import PdfReader
+        rd = PdfReader(io.BytesIO(b))
+        txt = "\n".join((pg.extract_text() or "") for pg in rd.pages[:8])
+    else:
+        txt = html.unescape(re.sub(r"<[^>]+>", " ", b.decode("utf-8", "ignore")))
+    return re.sub(r"\s+", " ", txt).strip()[:8000]
+
+
+def ia_summary(head, txt):
+    body = {"model": "openai/gpt-4o-mini", "temperature": 0.2, "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": SYS}, {"role": "user", "content": head + "\n\n" + txt}]}
+    req = urllib.request.Request(GH_MODELS, data=json.dumps(body).encode("utf-8"), headers={
+        "Authorization": "Bearer " + GH_TOKEN, "Content-Type": "application/json", "Accept": "application/json"})
+    j = json.loads(urllib.request.urlopen(req, timeout=60).read().decode("utf-8"))
+    o = json.loads(j["choices"][0]["message"]["content"])
+    return re.sub(r"[.\s]+$", "", str(o.get("k", "")).strip())[:60], str(o.get("r", "")).strip()[:900]
+
+
+def summarize(items, old, head):
+    """Preenche q (rotulo curto) e r (resumo). Reaproveita o que ja foi feito; resume poucos por execucao."""
+    prev = {x["id"]: x for x in old if x.get("r")}
+    for x in items:
+        o = prev.get(x["id"])
+        if o:
+            x.update({k: o[k] for k in ("q", "r", "sm") if k in o})
+        if x.get("sm") == "ia":
+            continue
+        if BUDGET["txt"] <= 0:
+            continue
+        BUDGET["txt"] -= 1
+        try:
+            txt = fnet_text(x["id"])
+        except Exception as e:  # noqa: BLE001
+            log(f"texto {x['id']}: {e}")
+            continue
+        if GH_TOKEN and BUDGET["ia"] > 0 and len(txt) > 80:
+            BUDGET["ia"] -= 1
+            try:
+                x["q"], x["r"] = ia_summary(head(x), txt)
+                x["sm"] = "ia"
+                continue
+            except Exception as e:  # noqa: BLE001
+                log(f"resumo IA {x['id']}: {e}")
+        # sem IA: mostra o comeco do texto; a IA tenta de novo na proxima execucao
+        x["r"] = (txt[:500] + "…") if len(txt) > 500 else txt
+        x["sm"] = "txt"
 
 
 def section_radar():
@@ -394,7 +471,11 @@ def section_radar():
     except Exception as e:  # noqa: BLE001
         log(f"fnet ofertas: {e}")
         offers = (PREV.get("radar") or {}).get("offers", [])
-    return {"docs": docs[:40], "offers": offers[:40]}
+    docs, offers = docs[:40], offers[:40]
+    pr = PREV.get("radar") or {}
+    summarize(docs, pr.get("docs", []), lambda x: f"Fundo: {x['t']}. Documento: {x['c']} {x.get('d') or ''}".strip())
+    summarize(offers, pr.get("offers", []), lambda x: f"Fundo: {x['n']}. Documento de oferta: {x.get('d') or ''}".strip())
+    return {"docs": docs, "offers": offers}
 
 
 def deals_from(items):
@@ -478,7 +559,7 @@ def section_alerts(data):
         old_docs = {d["id"] for d in pr.get("docs", [])}
         for d in rd.get("docs", []):
             if d["id"] not in old_docs and d["c"] in ("Fato relevante", "Emissão de cotas", "Oferta", "Laudo de avaliação", "OPA"):
-                add(f"doc:{d['id']}", f"{d['t']}: {d['c']}", d.get("d") or "Novo documento no FNET", d["l"], i="page_facing_up", p=4)
+                add(f"doc:{d['id']}", f"{d['t']}: {d['c']}" + (f" · {d['q']}" if d.get("q") else ""), d.get("r") or d.get("d") or "Novo documento no FNET", d["l"], i="page_facing_up", p=4)
         old_off = {d["id"] for d in pr.get("offers", [])}
         for d in rd.get("offers", []):
             if d["id"] not in old_off and d.get("g"):

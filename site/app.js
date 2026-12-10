@@ -119,16 +119,33 @@ const DEAL = /galp(ão|ao|ões|oes)|log[ií]stic|sale.?(and.?)?lease.?back|\bSLB
 const dt = (ms) => { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0'); };
 const ICO = { chart_with_downwards_trend: '📉', chart_with_upwards_trend: '📈', mag: '🔎', page_facing_up: '📄', moneybag: '💰', white_check_mark: '✅', bell: '🔔' };
 function fill(id, arr, row, empty) {
-  $(id).innerHTML = arr && arr.length ? arr.map(row).join('') : '<div class="rempty">' + empty + '</div>';
+  $(id).innerHTML = arr && arr.length ? arr.map((x, i) => row(x, i)).join('') : '<div class="rempty">' + empty + '</div>';
 }
+const SIG = { 'Fato relevante': 'F.R.', 'Comunicado': 'Cmncd' };
+let RD = {};
 function renderRadar(d) {
   const r = d.radar || {}, n = d.news || {}, a = d.alerts || {};
-  fill('rdoc', r.docs, (x) => '<div class="ri" data-l="' + esc(x.l) + '"><div class="tt"><span class="tg">' + x.t.slice(0, 4) + '</span>' + esc(x.c) + (x.d ? ' · ' + esc(x.d) : '') + '</div><div class="mt">' + dt(x.a) + ' · ' + ago(x.a) + '</div></div>', 'nenhum documento novo nos últimos 120 dias');
-  fill('rdeal', n.deals, (x) => '<div class="ri" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · ' + ago(x.a) + '</div></div>', 'nenhuma notícia de negócio nos últimos 21 dias');
-  fill('roff', r.offers, (x) => '<div class="ri' + (x.g ? ' hi' : '') + '" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.n) + (x.k ? ' <small style="font-weight:400;color:var(--mu)">' + esc(x.k) + '</small>' : '') + '</div><div class="mt"><b>' + esc(x.d || 'Oferta') + '</b> · ' + dt(x.a) + '</div></div>', 'nenhuma oferta nos últimos 45 dias');
-  fill('ralr', a.items, (x) => '<div class="ri"' + (x.l ? ' data-l="' + esc(x.l) + '"' : '') + '><div class="tt">' + (ICO[x.i] || '🔔') + ' ' + esc(x.t) + '</div><div class="mt">' + esc(x.m || '') + ' · ' + ago(x.a) + '</div></div>', 'nenhum alerta nos últimos 7 dias');
+  RD = { doc: r.docs || [], deal: n.deals || [], off: r.offers || [], alr: a.items || [] };
+  const at = (k, i) => ' data-k="' + k + '" data-i="' + i + '"';
+  fill('rdoc', RD.doc, (x, i) => '<div class="ri"' + at('doc', i) + '><div class="tt"><span class="tg">' + x.t + '</span>' + esc(SIG[x.c] || x.c) + (x.q ? ' · ' + esc(x.q) : x.d ? ' · ' + esc(x.d) : '') + '</div><div class="mt">' + dt(x.a) + ' · ' + ago(x.a) + '</div></div>', 'nenhum documento novo nos últimos 120 dias');
+  fill('rdeal', RD.deal, (x, i) => '<div class="ri"' + at('deal', i) + '><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · ' + ago(x.a) + '</div></div>', 'nenhuma notícia de negócio nos últimos 21 dias');
+  fill('roff', RD.off, (x, i) => '<div class="ri' + (x.g ? ' hi' : '') + '"' + at('off', i) + '><div class="tt">' + esc(x.n) + (x.k ? ' <small style="font-weight:400;color:var(--mu)">' + esc(x.k) + '</small>' : '') + '</div><div class="mt"><b>' + esc(x.d || 'Oferta') + '</b>' + (x.q ? ' · ' + esc(x.q) : '') + ' · ' + dt(x.a) + '</div></div>', 'nenhuma oferta nos últimos 45 dias');
+  fill('ralr', RD.alr, (x, i) => '<div class="ri"' + at('alr', i) + '><div class="tt">' + (ICO[x.i] || '🔔') + ' ' + esc(x.t) + '</div><div class="mt">' + esc(x.m || '') + ' · ' + ago(x.a) + '</div></div>', 'nenhum alerta nos últimos 7 dias');
 }
-document.querySelector('.radar').addEventListener('click', (e) => { const el = e.target.closest('.ri[data-l]'); if (el) window.open(el.dataset.l, '_blank', 'noopener'); });
+// janela de resumo: um toque no item abre no centro; outro toque (em qualquer lugar) fecha; o link fica no canto
+function popRadar(k, i) {
+  const x = (RD[k] || [])[i]; if (!x) return;
+  let tag = '', title = '', meta = '', body = '', link = 'Abrir';
+  if (k === 'doc') { tag = x.t; title = x.c + (x.q ? ' · ' + x.q : x.d ? ' · ' + x.d : ''); meta = 'FNET · ' + dt(x.a) + ' · ' + ago(x.a); body = x.r || 'O resumo deste documento ainda está sendo preparado. Abra o documento para ler na íntegra.'; link = 'Abrir documento'; }
+  if (k === 'deal') { title = x.t; meta = x.s + ' · ' + ago(x.a); body = x.d || 'A fonte não traz resumo desta matéria.'; link = 'Abrir matéria'; }
+  if (k === 'off') { tag = x.k || ''; title = x.n + (x.q ? ' · ' + x.q : ''); meta = (x.d || 'Oferta') + ' · ' + dt(x.a); body = x.r || 'O resumo desta oferta ainda está sendo preparado. Abra o documento para ler na íntegra.'; link = 'Abrir documento'; }
+  if (k === 'alr') { title = (ICO[x.i] || '🔔') + ' ' + x.t; meta = 'Alerta · ' + ago(x.a); body = x.m || ''; link = 'Abrir'; }
+  $('rpan').innerHTML = (x.l ? '<a class="rpl" href="' + esc(x.l) + '" target="_blank" rel="noopener">' + link + ' ↗</a>' : '') +
+    '<div class="rph">' + (tag ? '<span class="tg">' + esc(tag) + '</span>' : '') + esc(title) + '</div><div class="rpm">' + esc(meta) + '</div><div class="rpb">' + esc(body) + '</div>';
+  $('rpop').classList.add('on');
+}
+document.querySelector('.radar').addEventListener('click', (e) => { const el = e.target.closest('.ri[data-k]'); if (el) popRadar(el.dataset.k, +el.dataset.i); });
+$('rpop').addEventListener('click', (e) => { if (e.target.closest('.rpl')) { setTimeout(() => $('rpop').classList.remove('on'), 300); return; } $('rpop').classList.remove('on'); });
 
 // ------------------------------------------------------------ noticias: rolagem livre + avanco automatico
 const list = $('list');
