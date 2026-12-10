@@ -121,6 +121,14 @@ const ICO = { chart_with_downwards_trend: '📉', chart_with_upwards_trend: '�
 function fill(id, arr, row, empty) {
   $(id).innerHTML = arr && arr.length ? arr.map((x, i) => row(x, i)).join('') : '<div class="rempty">' + empty + '</div>';
 }
+// dois toques para abrir as janelas (evita abrir sem querer ao trocar de tela); um toque fecha
+const DBL = 450;
+let lastTap = { el: null, t: 0 };
+function dbl(el, fn) {
+  const now = Date.now();
+  if (lastTap.el === el && now - lastTap.t < DBL) { lastTap = { el: null, t: 0 }; el.classList.remove('tap1'); fn(); return; }
+  lastTap = { el, t: now }; el.classList.add('tap1'); setTimeout(() => el.classList.remove('tap1'), DBL);
+}
 const SIG = { 'Fato relevante': 'F.R.', 'Comunicado': 'Cmncd' };
 let RD = {};
 function renderRadar(d) {
@@ -144,7 +152,7 @@ function popRadar(k, i) {
     '<div class="rph">' + (tag ? '<span class="tg">' + esc(tag) + '</span>' : '') + esc(title) + '</div><div class="rpm">' + esc(meta) + '</div><div class="rpb">' + esc(body) + '</div>';
   $('rpop').classList.add('on');
 }
-document.querySelector('.radar').addEventListener('click', (e) => { const el = e.target.closest('.ri[data-k]'); if (el) popRadar(el.dataset.k, +el.dataset.i); });
+document.querySelector('.radar').addEventListener('click', (e) => { const el = e.target.closest('.ri[data-k]'); if (el) dbl(el, () => popRadar(el.dataset.k, +el.dataset.i)); });
 $('rpop').addEventListener('click', (e) => { if (e.target.closest('.rpl')) { setTimeout(() => $('rpop').classList.remove('on'), 300); return; } $('rpop').classList.remove('on'); });
 
 // ------------------------------------------------------------ noticias: rolagem livre + avanco automatico
@@ -230,9 +238,9 @@ function renderMacBig() {
     rows.map((r) => '<tr><td>' + r[0] + '</td><td class="cur">' + (r[1] == null ? '–' : f(r[1]) + '%') + '<small>' + r[2] + '</small></td>' + yrs.map((y) => cell((P[r[3]] || {})[y])).join('') + '</tr>').join('') +
     '</table><div class="wb-src">Fontes: Banco Central do Brasil — atual: SGS (Selic meta 432, IPCA 12 m 13522, IGP-M 189 e INCC 192, acumulados em 12 meses); projeções: Relatório Focus / Expectativas de Mercado, mediana.</div><div class="wb-tip">toque para fechar</div>';
 }
-$('mac').addEventListener('click', () => { if (!macData) return; renderMacBig(); $('macbig').classList.add('on'); });
+$('mac').addEventListener('click', () => { if (macData) dbl($('mac'), () => { renderMacBig(); $('macbig').classList.add('on'); }); });
 $('macbig').addEventListener('click', () => $('macbig').classList.remove('on'));
-$('wx').addEventListener('click', () => { if (!wxData) return; renderWxBig(); $('wxbig').classList.add('on'); });
+$('wx').addEventListener('click', () => { if (wxData) dbl($('wx'), () => { renderWxBig(); $('wxbig').classList.add('on'); }); });
 $('wxbig').addEventListener('click', () => $('wxbig').classList.remove('on'));
 weather(); setInterval(weather, 30 * 60000);
 load();
