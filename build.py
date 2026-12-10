@@ -385,8 +385,9 @@ def fnet_text(doc_id):
 def ia_summary(head, txt):
     body = {"model": "openai/gpt-4o-mini", "temperature": 0.2, "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": SYS}, {"role": "user", "content": head + "\n\n" + txt}]}
-    req = urllib.request.Request(GH_MODELS, data=json.dumps(body).encode("utf-8"), headers={
-        "Authorization": "Bearer " + GH_TOKEN, "Content-Type": "application/json", "Accept": "application/json"})
+    req = urllib.request.Request(GH_MODELS, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+        "Authorization": "Bearer " + GH_TOKEN, "Content-Type": "application/json", "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "painel-mercado"})
     try:
         raw = urllib.request.urlopen(req, timeout=60).read()
     except urllib.error.HTTPError as e:
