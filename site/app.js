@@ -27,7 +27,8 @@ document.addEventListener('touchend', (e) => { if (sx == null) return; const dx 
 let lock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => (lock = null)); } } catch (_) {} }
 $('fs').onclick = async () => {
-  try { await document.documentElement.requestFullscreen(); } catch (_) {}
+  const de = document.documentElement;
+  try { await (de.requestFullscreen ? de.requestFullscreen() : de.webkitRequestFullscreen()); } catch (_) {}
   try { await screen.orientation.lock('landscape'); } catch (_) {}
   keepAwake();
 };
