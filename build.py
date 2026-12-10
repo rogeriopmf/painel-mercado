@@ -356,7 +356,7 @@ def short_name(n):
 # ----------------------------------------------------------------- resumos dos documentos (FNET -> texto -> regras)
 # Resumo extrativo (primeiras frases do comunicado) e rotulo curto por regras: sem IA externa e sem custo.
 BUDGET = {"txt": 16}  # documentos lidos por execucao (roda a cada 30 min); o que ja foi resumido fica guardado
-SUMMARY_VER = 2
+SUMMARY_VER = 3
 
 RULES = [  # (rotulo, regex) na ordem de prioridade; {n} vira "galpão" ou "imóvel"
     ("Venda {n}", r"\b(venda|alienação|alienar|vendeu|alienou)\b.{0,120}\b(im[oó]ve|galp|ativo|empreendimento|condom[ií]nio|terreno)"),
@@ -414,27 +414,41 @@ def money(t):
 
 def rule_summary(txt):
     """Devolve (rotulo curto, resumo de 2 a 3 frases)."""
-    # comeca no paragrafo que informa algo (pula cabecalho, CNPJ, nome do administrador)
-    m = re.search(r"(vem,? (a público|por meio d\w+|pelo presente)|comunica|informa|torna público|esclarece)", txt, re.I)
-    body = txt[m.start():] if m else txt
-    q = re.search(r"\bque\s+", body[:220]) if m else None
-    if q:  # "vem a publico informar ... que o Fundo celebrou" -> "O Fundo celebrou"
-        body = body[q.end():]
-        body = body[:1].upper() + body[1:]
-    sents = re.split(r"(?<=[.;:])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ(\"“])", body)
+    body = txt
+    r = re.search(r"\bRESUMO\b\s*", body[:1500])
+    if r:  # alguns administradores ja trazem um resumo pronto
+        body = body[r.end():]
+    else:
+        m = re.search(r"(vem,? (a público|por meio d\w+|pelo presente)|comunica\w*|informa\w*|torna público|esclarece)", body[:2500], re.I)
+        if m:
+            body = body[m.start():]
+            q = re.search(r"(\bque\s*:?|em geral\s*:|seguinte\s*:)\s+", body[:260])
+            if q:  # "vem a publico informar ... que o Fundo celebrou" -> "O Fundo celebrou"
+                body = body[q.end():]
+        else:  # pula o cabecalho em maiusculas (nome do fundo, CNPJ, titulo)
+            h = re.match(r"(?:[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\-–/.,:()º°ª\"“”]+\s+){5,}", body)
+            if h:
+                body = body[h.end():]
+    body = body[:1].upper() + body[1:]
+    sents = re.split(r"(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ(\"“])", body)
     keep, size = [], 0
     for sn in sents:
         sn = sn.strip()
-        if len(sn) < 25 or re.search(r"(CNPJ|inscrit\w+ no|Rua |Avenida |CEP |www\.|@)", sn) and len(sn) < 200:
+        if len(sn) < 25 or (re.search(r"(CNPJ|inscrit\w+ no|Rua |Avenida |CEP |www\.|@)", sn) and len(sn) < 200):
             continue
         keep.append(sn[:380] + ("…" if len(sn) > 380 else ""))
         size += len(keep[-1])
         if len(keep) == 3 or size > 650:
             break
     resumo = " ".join(keep) or txt[:500]
-    # rotulo: regra que casa primeiro no texto informativo + UFs citadas no resumo + valor
-    focus = body[:4000]
-    label = next((lb for lb, rx in RULES if re.search(rx, focus, re.I)), "")
+    # rotulo: o fato citado primeiro no texto informativo (rendimentos e assembleia so se nao houver outro)
+    focus = re.sub(r"compra e venda", "compromisso", body[:1800], flags=re.I)
+    hits = []
+    for i, (lb, rx) in enumerate(RULES):
+        mm = re.search(rx, focus, re.I)
+        if mm:
+            hits.append((lb in ("Rendimentos", "Assembleia"), mm.start(), i, lb))
+    label = min(hits)[3] if hits else ""
     noun = "galpão" if re.search(r"galp", focus, re.I) else "imóvel"
     label = label.replace("{n}", noun)
     if label:
