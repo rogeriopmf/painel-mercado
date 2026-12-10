@@ -1,14 +1,11 @@
-name: Teste IA (temporario)
+name: Teste resumos (temporario)
 on: workflow_dispatch
-permissions: { contents: read, models: read }
+permissions: { contents: read }
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          curl -sS -i -L -X POST https://models.github.ai/inference/chat/completions \
-            -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GITHUB_TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" \
-            -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"Diga oi em 2 palavras"}]}' | head -c 1500
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install --quiet pypdf && python tools/probe.py

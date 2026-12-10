@@ -353,16 +353,29 @@ def short_name(n):
 
 
 
-# ----------------------------------------------------------------- resumos dos documentos (FNET -> texto -> IA do GitHub)
-GH_MODELS = "https://models.github.ai/inference/chat/completions"
-GH_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-BUDGET = {"txt": 16, "ia": 16}  # por execucao (roda a cada 30 min); o que ja foi resumido fica guardado
-SYS = ("Você resume documentos de fundos imobiliários (FIIs) para um consultor de real estate industrial e logístico. "
-       "Responda só com JSON {\"k\": \"...\", \"r\": \"...\"}. "
-       "k: rótulo telegráfico de no máximo 6 palavras, em português, sem ponto final, como 'Venda galpão SP e MG', "
-       "'Distrato inquilino galpão MG', 'Revisão de aluguel', 'Nova emissão R$ 500 mi', 'Aquisição galpão Cajamar'. "
-       "r: resumo factual de 2 a 4 frases, com os números que importam (valores, área, cap rate, inquilino, prazos, impacto por cota). "
-       "Use só o que está no texto; se o texto não disser, não invente.")
+# ----------------------------------------------------------------- resumos dos documentos (FNET -> texto -> regras)
+# Resumo extrativo (primeiras frases do comunicado) e rotulo curto por regras: sem IA externa e sem custo.
+BUDGET = {"txt": 16}  # documentos lidos por execucao (roda a cada 30 min); o que ja foi resumido fica guardado
+SUMMARY_VER = 2
+
+RULES = [  # (rotulo, regex) na ordem de prioridade; {n} vira "galpão" ou "imóvel"
+    ("Venda {n}", r"\b(venda|alienação|alienar|vendeu|alienou)\b.{0,120}\b(im[oó]ve|galp|ativo|empreendimento|condom[ií]nio|terreno)"),
+    ("Aquisição {n}", r"\b(aquisição|adquiri[ru]|adquiriu|compra d[eoa]|comprou)\b.{0,120}\b(im[oó]ve|galp|ativo|empreendimento|condom[ií]nio|terreno|participação)"),
+    ("Distrato inquilino", r"\b(desocupaç|rescis[aã]o|distrato|denúncia do contrato|devolução d[oa] (im[oó]vel|área|galp))"),
+    ("Inadimplência inquilino", r"\binadimpl"),
+    ("Revisão de aluguel", r"\b(revisional|revis[aã]o d[oe] (valor do )?aluguel|renegocia)"),
+    ("Nova locação", r"\b(nova locação|novo contrato de locação|celebr\w+ (um )?contrato de locação|locação d[aeo] (área|galp|im[oó]vel))"),
+    ("Emissão de cotas", r"\b(emissão de (novas )?cotas|oferta pública|\d+ª emissão)"),
+    ("Amortização de cotas", r"\bamortiza"),
+    ("Pré-pagamento de dívida", r"\b(pré-pagamento|liquidação antecipada)"),
+    ("Reavaliação de ativos", r"\b(laudo de avaliação|reavalia|valor justo)"),
+    ("Troca de gestor", r"\b(substituição d[oa] (gestor|administrador)a?|novo (gestor|administrador))"),
+    ("Desdobramento de cotas", r"\b(desdobramento|grupamento)\b"),
+    ("Obra ou expansão", r"\b(expansão|ampliação|obras?|construção|built.to.suit)\b"),
+    ("Rendimentos", r"\b(rendimentos?|distribuição)\b"),
+    ("Assembleia", r"\bassembleia\b"),
+]
+UFS = "AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split()
 
 
 def fnet_text(doc_id):
@@ -379,38 +392,74 @@ def fnet_text(doc_id):
         txt = "\n".join((pg.extract_text() or "") for pg in rd.pages[:8])
     else:
         txt = html.unescape(re.sub(r"<[^>]+>", " ", b.decode("utf-8", "ignore")))
-    return re.sub(r"\s+", " ", txt).strip()[:8000]
+    return re.sub(r"\s+", " ", txt).strip()[:20000]
 
 
-def ia_summary(head, txt):
-    body = {"model": "openai/gpt-4o-mini", "temperature": 0.2, "response_format": {"type": "json_object"},
-            "messages": [{"role": "system", "content": SYS}, {"role": "user", "content": head + "\n\n" + txt}]}
-    req = urllib.request.Request(GH_MODELS, data=json.dumps(body).encode("utf-8"), method="POST", headers={
-        "Authorization": "Bearer " + GH_TOKEN, "Content-Type": "application/json", "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "painel-mercado"})
+def money(t):
+    """Primeiro valor em reais, em formato curto: 'R$ 410 mi', 'R$ 1,2 bi'."""
+    m = re.search(r"R\$\s?([\d.]+(?:,\d+)?)\s*(milh\w*|bilh\w*|mil\b)?", t)
+    if not m:
+        return ""
     try:
-        raw = urllib.request.urlopen(req, timeout=60).read()
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code}: {e.read()[:300]!r}")
-    if raw[:2] == b"\x1f\x8b":
-        raw = gzip.decompress(raw)
-    try:
-        j = json.loads(raw.decode("utf-8"))
-        c = j["choices"][0]["message"]["content"]
-        o = json.loads(re.search(r"\{.*\}", c, re.S).group(0))
-    except Exception as e:  # noqa: BLE001
-        raise RuntimeError(f"resposta inesperada: {raw[:300]!r}") from e
-    return re.sub(r"[.\s]+$", "", str(o.get("k", "")).strip())[:60], str(o.get("r", "")).strip()[:900]
+        v = float(m.group(1).replace(".", "").replace(",", "."))
+    except ValueError:
+        return ""
+    v *= {"m": 1e6, "b": 1e9}.get((m.group(2) or "x")[0], 1) if m.group(2) and m.group(2) != "mil" else (1e3 if m.group(2) == "mil" else 1)
+    if v >= 1e9:
+        return "R$ " + f"{v / 1e9:.1f}".rstrip("0").rstrip(".").replace(".", ",") + " bi"
+    if v >= 1e6:
+        return "R$ " + f"{v / 1e6:.0f}" + " mi"
+    return ""
 
 
-def summarize(items, old, head):
-    """Preenche q (rotulo curto) e r (resumo). Reaproveita o que ja foi feito; resume poucos por execucao."""
-    prev = {x["id"]: x for x in old if x.get("r")}
+def rule_summary(txt):
+    """Devolve (rotulo curto, resumo de 2 a 3 frases)."""
+    # comeca no paragrafo que informa algo (pula cabecalho, CNPJ, nome do administrador)
+    m = re.search(r"(vem,? (a público|por meio d\w+|pelo presente)|comunica|informa|torna público|esclarece)", txt, re.I)
+    body = txt[m.start():] if m else txt
+    q = re.search(r"\bque\s+", body[:220]) if m else None
+    if q:  # "vem a publico informar ... que o Fundo celebrou" -> "O Fundo celebrou"
+        body = body[q.end():]
+        body = body[:1].upper() + body[1:]
+    sents = re.split(r"(?<=[.;:])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ(\"“])", body)
+    keep, size = [], 0
+    for sn in sents:
+        sn = sn.strip()
+        if len(sn) < 25 or re.search(r"(CNPJ|inscrit\w+ no|Rua |Avenida |CEP |www\.|@)", sn) and len(sn) < 200:
+            continue
+        keep.append(sn[:380] + ("…" if len(sn) > 380 else ""))
+        size += len(keep[-1])
+        if len(keep) == 3 or size > 650:
+            break
+    resumo = " ".join(keep) or txt[:500]
+    # rotulo: regra que casa primeiro no texto informativo + UFs citadas no resumo + valor
+    focus = body[:4000]
+    label = next((lb for lb, rx in RULES if re.search(rx, focus, re.I)), "")
+    noun = "galpão" if re.search(r"galp", focus, re.I) else "imóvel"
+    label = label.replace("{n}", noun)
+    if label:
+        ufs = []
+        for u in re.findall(r"(?:[(/–-]\s*|\bde |\bem )(" + "|".join(UFS) + r")\b", resumo):
+            if u not in ufs:
+                ufs.append(u)
+        val = money(resumo)
+        tail = []
+        base = label.split()[0]
+        if ufs and base in ("Venda", "Aquisição", "Distrato", "Nova", "Obra"):
+            tail.append(" e ".join(ufs[:2]))
+        elif val and base in ("Venda", "Aquisição", "Emissão", "Pré-pagamento"):
+            tail.append(val)
+        label = (label + " " + " ".join(tail)).strip()
+    return label, resumo
+
+
+def summarize(items, old):
+    """Preenche q (rotulo curto) e r (resumo). Reaproveita o que ja foi feito; le poucos documentos por execucao."""
+    prev = {x["id"]: x for x in old if x.get("r") and x.get("sv") == SUMMARY_VER}
     for x in items:
         o = prev.get(x["id"])
         if o:
-            x.update({k: o[k] for k in ("q", "r", "sm") if k in o})
-        if x.get("sm") == "ia":
+            x.update({k: o[k] for k in ("q", "r", "sv") if k in o})
             continue
         if BUDGET["txt"] <= 0:
             continue
@@ -420,17 +469,10 @@ def summarize(items, old, head):
         except Exception as e:  # noqa: BLE001
             log(f"texto {x['id']}: {e}")
             continue
-        if GH_TOKEN and BUDGET["ia"] > 0 and len(txt) > 80:
-            BUDGET["ia"] -= 1
-            try:
-                x["q"], x["r"] = ia_summary(head(x), txt)
-                x["sm"] = "ia"
-                continue
-            except Exception as e:  # noqa: BLE001
-                log(f"resumo IA {x['id']}: {e}")
-        # sem IA: mostra o comeco do texto; a IA tenta de novo na proxima execucao
-        x["r"] = (txt[:500] + "…") if len(txt) > 500 else txt
-        x["sm"] = "txt"
+        if len(txt) < 40:
+            continue
+        x["q"], x["r"] = rule_summary(txt)
+        x["sv"] = SUMMARY_VER
 
 
 def section_radar():
@@ -484,8 +526,8 @@ def section_radar():
         offers = (PREV.get("radar") or {}).get("offers", [])
     docs, offers = docs[:40], offers[:40]
     pr = PREV.get("radar") or {}
-    summarize(docs, pr.get("docs", []), lambda x: f"Fundo: {x['t']}. Documento: {x['c']} {x.get('d') or ''}".strip())
-    summarize(offers, pr.get("offers", []), lambda x: f"Fundo: {x['n']}. Documento de oferta: {x.get('d') or ''}".strip())
+    summarize(docs, pr.get("docs", []))
+    summarize(offers, pr.get("offers", []))
     return {"docs": docs, "offers": offers}
 
 
