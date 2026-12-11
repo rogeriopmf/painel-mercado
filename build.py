@@ -737,6 +737,8 @@ def ifix_stats(data, h):
     if ytd:
         ix["ytd"] = round((v / ytd[-1][1] - 1) * 100, 1)
     ix["hi"], ix["lo"] = round(max(last52)), round(min(last52))
+    if len(ix.get("s") or []) < 5:  # Yahoo sem serie do IFIX: mini grafico com as ultimas 26 semanas da B3
+        ix["s"] = [round(x[1]) for x in pts[-26:]] + [v]
 
 
 def section_hist():
