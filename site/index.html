@@ -126,7 +126,13 @@
   .hb-ch { flex:1; min-height:0; }
   .hb-dv { height:16vh; display:none; } .hb-dv.on { display:block; }
   .hb-dt { font-size:calc(var(--u)*2.8); color:var(--mu); } .hb-dt b { color:var(--tx); }
-  .macch { flex:1; min-height:18vh; }
+  .mb-b { flex:1; min-height:0; display:flex; gap:2.4vw; overflow:hidden; }
+  .mb-l .mb-t td { font-size:calc(var(--u)*3.6); padding:1vh .8vw; } .mb-l .mb-t th { font-size:calc(var(--u)*2.5); padding:.8vh .8vw; }
+  .mb-l .mb-t td.na { font-size:calc(var(--u)*2.3); } .mb-l .mb-t td small { font-size:calc(var(--u)*2); }
+  .mb-l { width:47%; display:flex; flex-direction:column; justify-content:center; }
+  .mb-r { flex:1; min-width:0; display:flex; flex-direction:column; gap:1vh; min-height:0; overflow:hidden; }
+  .mb-r .hb-per { align-self:flex-end; } .mb-r .hs { font-size:calc(var(--u)*2.5); gap:1vw; } .mb-r .hs > b { min-width:0; }
+  .macch { flex:1; min-height:0; }
   /* primeiro toque: so marca (o segundo abre) */
   .tap1 { box-shadow:inset 0 0 0 .35vh rgba(245,158,11,.55); border-radius:1vh; }
   /* Radar: janela de resumo */

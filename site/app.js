@@ -238,9 +238,9 @@ function renderMacBig() {
   ];
   const cell = (v) => v == null ? '<td class="na">sem projeção</td>' : '<td>' + f(v) + '%</td>';
   $('macpan').innerHTML = '<div class="mb-h"><b>Juros e inflação</b><span>projeções para o fim de cada ano' + (fo.ref ? ' · Focus de ' + fo.ref : '') + '</span></div>' +
-    '<table class="mb-t"><tr><th></th><th>Atual</th>' + yrs.map((y) => '<th>' + y + '</th>').join('') + '</tr>' +
+    '<div class="mb-b"><div class="mb-l"><table class="mb-t"><tr><th></th><th>Atual</th>' + yrs.map((y) => '<th>' + y + '</th>').join('') + '</tr>' +
     rows.map((r) => '<tr><td>' + r[0] + '</td><td class="cur">' + (r[1] == null ? '–' : f(r[1]) + '%') + '<small>' + r[2] + '</small></td>' + yrs.map((y) => cell((P[r[3]] || {})[y])).join('') + '</tr>').join('') +
-    '</table><div class="hb-h"><span class="hb-st" id="macst"></span><span class="hb-per" id="macper"></span></div><div class="macch" id="macch"></div>' +
+    '</table></div><div class="mb-r"><div class="hb-per" id="macper"></div><div class="hb-st" id="macst"></div><div class="macch" id="macch"></div></div></div>' +
     '<div class="wb-src">Fontes: Banco Central do Brasil — atual: SGS (Selic meta 432, IPCA 12 m 13522, IGP-M 189 e INCC 192, acumulados em 12 meses); projeções: Relatório Focus / Expectativas de Mercado, mediana. ' + HSRC.mac + '</div><div class="wb-tip">toque para fechar</div>';
   macHist();
 }
@@ -249,7 +249,7 @@ const HSRC = {
   ntnb: 'Fonte: Tesouro Transparente (Tesouro IPCA+, taxa de compra; fim de cada semana).',
   usd: 'Fonte: Banco Central do Brasil, SGS 1 (dólar comercial, venda; fim de cada semana).',
   eur: 'Fonte: Banco Central do Brasil, SGS 21619 (euro, venda; fim de cada semana).',
-  ifix: 'Fonte: B3, via Yahoo Finance (IFIX; fechamento de cada semana).',
+  ifix: 'Fonte: B3, estatísticas do índice IFIX (fechamento de cada semana).',
   fii: 'Fonte: B3, via Yahoo Finance (fechamento diário e rendimentos pagos por cota).',
   mac: 'Histórico: Banco Central, SGS 432 (Selic meta) e 13522 (IPCA 12 meses); valor de fim de mês.',
 };
@@ -257,8 +257,10 @@ let hcur = null;
 function drawCur() {
   if (!hcur) return;
   $('hb-per').innerHTML = hcur.pers.map((p) => '<button data-p="' + p[0] + '"' + (p[0] === hcur.per ? ' class="on"' : '') + '>' + p[1] + '</button>').join('');
-  $('hb-st').innerHTML = drawHist($(hcur.box || 'hb-ch'), hcur.series, hcur.per);
-  if (hcur.divs) { $('hb-dv').classList.add('on'); $('hb-dt').innerHTML = drawDivs($('hb-dv'), hcur.series[0]); } else { $('hb-dv').classList.remove('on'); $('hb-dt').innerHTML = ''; }
+  $('hb-dv').classList.toggle('on', !!hcur.divs);  // primeiro reserva o espaco das barras, depois mede o grafico
+  $('hb-dt').innerHTML = hcur.divs && hcur.series[0] ? drawDivs($('hb-dv'), hcur.series[0]) : '';
+  $('hb-st').innerHTML = drawHist($('hb-ch'), hcur.series, hcur.per);
+  drawHist($('hb-ch'), hcur.series, hcur.per);  // de novo, ja com as estatisticas no lugar (altura certa)
 }
 const LONG = [['1a', '1 ano'], ['5a', '5 anos'], ['tudo', 'desde 2016']];
 async function openHist(keys, title, src, opt) {
@@ -288,6 +290,7 @@ function drawMac() {
   if (!mcur || !$('macch')) return;
   $('macper').innerHTML = LONG.map((p) => '<button data-p="' + p[0] + '"' + (p[0] === mcur.per ? ' class="on"' : '') + '>' + p[1] + '</button>').join('');
   $('macst').innerHTML = drawHist($('macch'), mcur.series, mcur.per);
+  drawHist($('macch'), mcur.series, mcur.per);
 }
 async function macHist() {
   try { const h = await loadHist('hist.json'); mcur = { series: [h.s.selic, h.s.ipca].filter(Boolean), per: mcur ? mcur.per : 'tudo' }; requestAnimationFrame(drawMac); }
