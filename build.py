@@ -7,7 +7,7 @@ RSS de Brazil Journal, Metro Quadrado, Valor, Pipeline e Valor Investe,
 FNET/B3 (documentos dos FIIs e ofertas). Alertas vao para o painel e para o ntfy.
 Se uma fonte falhar, mantem a secao da ultima versao publicada.
 """
-import base64, csv, gzip, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
+import base64, csv, gzip, hashlib, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree as ET
@@ -573,6 +573,116 @@ def deals_from(items):
     return out[:30]
 
 
+# ----------------------------------------------------------------- radar de distress (RJ, falencia, credito, venda de imoveis)
+DIST_Q = [
+    '"recuperação judicial"', '"recuperação extrajudicial"', 'falência empresa', '"massa falida" imóvel',
+    '"unidade produtiva isolada"', '"leilão judicial" galpão OR fábrica OR imóvel', '"venda de ativos" empresa',
+    'desinvestimento imóveis', '"sale and leaseback" OR "sale-leaseback"', 'rebaixa rating empresa',
+    'waiver covenant debêntures', '"reestruturação de dívida"', 'galpão OR fábrica "à venda" empresa dívida',
+]
+DIST_CAT = [  # (coluna, regex) - o primeiro que casar define a coluna
+    ("leilao", r"leil[aã]o|\bUPIs?\b|unidade produtiva isolada|hasta p[uú]blica"),
+    ("rj", r"recupera[cç][aã]o (judicial|extrajudicial)|\bRJ\b|fal[eê]ncia|massa falida|autofal[eê]ncia|convola"),
+    ("venda", r"venda de ativos|desinvest|aliena[cç][aã]o d[eoa]s? (im[oó]ve|ativo|galp|f[aá]brica|unidade|planta|terreno)|sale.?(and.?)?lease.?back|\bSLB\b|desmobiliz|asset.?light|monetiz\w+ (de )?ativos|vend\w* (sua |seu |a |o |de )?(galp|f[aá]brica|im[oó]ve|planta|terreno|unidade|ativos)"),
+    ("credito", r"rebaix\w*|rating|waiver|covenant|calote|default|inadimpl|reestrutura\w* d[ea] d[ií]vida|renegocia\w*|vencimento antecipado|credores|alavancagem"),
+]
+DIST_BASE = {"leilao": 40, "rj": 35, "venda": 35, "credito": 22}
+DIST_IMOVEL = re.compile(r"galp(ão|ao|ões|oes)|armaz[eé]m|centros? de distribui|\bCDs?\b|f[aá]brica|plantas? (industrial|fabril)|\bplanta\b|im[oó]ve(l|is)|terrenos?|unidades? (industrial|fabril|produtiva)|frigor[ií]fico|usina|silos?|parque industrial|complexo industrial", re.I)
+DIST_FOCO = re.compile(r"log[ií]stic|industr|frigor|transport|armaz|agro|fertiliz|sider|metal[uú]rg|qu[ií]mic|papel|celulose|cer[aâ]mic|t[eê]xti|autope|distribuidora|atacad|frio|cold|porto|portu[aá]ri|f[aá]brica|usina|cal[cç]ad|m[oó]veis|embalag|aliment|bebid|pl[aá]stic|madeir|minera", re.I)
+DIST_SETOR = [("logística", r"log[ií]stic|transport|armaz|porto|portu[aá]ri|frio|cold"), ("indústria", r"industr|f[aá]brica|sider|metal[uú]rg|qu[ií]mic|papel|celulose|cer[aâ]mic|t[eê]xti|autope|pl[aá]stic|madeir|embalag"),
+              ("agro e alimentos", r"agro|fertiliz|frigor|usina|aliment|bebid|gr[aã]os|cana"), ("varejo", r"varej|lojas?|supermerc|atacad|shopping"),
+              ("saúde", r"hospital|sa[uú]de|cl[ií]nica|laborat"), ("educação", r"educa|faculdade|universidade|escola"), ("imobiliário", r"incorporador|construtora|imobili")]
+
+
+def dist_score(text):
+    cat = next((c for c, rx in DIST_CAT if re.search(rx, text, re.I)), None)
+    if not cat:
+        return None
+    why, sc = [], DIST_BASE[cat]
+    why.append({"leilao": "Leilão ou UPI", "rj": "Recuperação judicial ou falência", "venda": "Estratégia de venda de ativos", "credito": "Pressão de crédito"}[cat])
+    if DIST_IMOVEL.search(text):
+        sc += 25; why.append("cita imóvel (" + DIST_IMOVEL.search(text).group(0).lower() + ")")
+    foco = bool(DIST_FOCO.search(text))
+    if foco:
+        sc += 15; why.append("setor industrial ou logístico")
+    m = money(text)
+    if m and (" bi" in m or int(re.sub(r"\D", "", m.split(",")[0]) or 0) >= 100):
+        sc += 10; why.append("valor relevante (" + m + ")")
+    setor = next((n for n, rx in DIST_SETOR if re.search(rx, text, re.I)), "")
+    return {"c": cat, "sc": min(100, sc), "f": foco, "why": why, "st": setor}
+
+
+def google_news(q):
+    url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({"q": q + " when:14d", "hl": "pt-BR", "gl": "BR", "ceid": "BR:pt-419"})
+    root = ET.fromstring(get(url, timeout=30))
+    out = []
+    for it in root.iter("item"):
+        t = (it.findtext("title") or "").strip()
+        src = (it.find("source").text if it.find("source") is not None else "") or ""
+        if src and t.endswith(" - " + src):
+            t = t[: -len(src) - 3]
+        try:
+            a = int(parsedate_to_datetime(it.findtext("pubDate")).timestamp() * 1000)
+        except Exception:  # noqa: BLE001
+            a = int(time.time() * 1000)
+        out.append({"t": t, "s": src or "Google Notícias", "l": (it.findtext("link") or "").strip(), "a": a, "d": clean_desc(it.findtext("description"))})
+    return out
+
+
+def cvm_ipe():
+    """Fatos relevantes e comunicados de companhias abertas (CVM, dados abertos) dos ultimos 30 dias."""
+    y = datetime.now(BRT).year
+    z = zipfile.ZipFile(io.BytesIO(get(f"https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/IPE/DADOS/ipe_cia_aberta_{y}.zip", timeout=120)))
+    rows = list(csv.DictReader(io.StringIO(z.read(z.namelist()[0]).decode("latin-1")), delimiter=";"))
+    lim, out = datetime.now(BRT).date() - timedelta(days=30), []
+    for r in rows:
+        if r.get("Categoria") not in ("Fato Relevante", "Comunicado ao Mercado"):
+            continue
+        try:
+            d = datetime.strptime(r["Data_Entrega"][:10], "%Y-%m-%d").date()
+        except Exception:  # noqa: BLE001
+            continue
+        if d < lim:
+            continue
+        name = r.get("Nome_Companhia", "").strip()
+        subj = (r.get("Assunto") or r.get("Tipo") or "").strip()
+        out.append({"t": name + ": " + (subj or r["Categoria"]), "s": "CVM · " + r["Categoria"], "l": r.get("Link_Download", ""),
+                    "a": int(datetime(d.year, d.month, d.day, 12, tzinfo=BRT).timestamp() * 1000), "d": subj, "co": name})
+    return out
+
+
+def section_distress():
+    now = int(time.time() * 1000)
+    raw, ok = [], 0
+    for q in DIST_Q:
+        try:
+            raw += google_news(q); ok += 1
+        except Exception as e:  # noqa: BLE001
+            log(f"google news {q}: {e}")
+    try:
+        raw += cvm_ipe(); ok += 1
+    except Exception as e:  # noqa: BLE001
+        log(f"cvm ipe: {e}")
+    if not ok:
+        raise RuntimeError("nenhuma fonte de distress respondeu")
+    old = (PREV.get("distress") or {}).get("items", [])
+    seen, items = set(), []
+    for x in sorted(raw + old, key=lambda x: -x["a"]):
+        key = re.sub(r"\W+", " ", x["t"].lower()).strip()[:90]
+        if key in seen or x["a"] < now - 14 * 86400000:
+            continue
+        seen.add(key)
+        if "sc" not in x:
+            s = dist_score(x["t"] + " " + x.get("d", ""))
+            if not s:
+                continue
+            x.update(s)
+        x["id"] = x.get("id") or hashlib.md5(key.encode("utf-8")).hexdigest()[:10]
+        items.append(x)
+    items.sort(key=lambda x: (-x["sc"], -x["a"]))
+    return {"items": items[:160]}
+
+
 # ----------------------------------------------------------------- alertas (painel + ntfy no celular)
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 
@@ -647,6 +757,12 @@ def section_alerts(data):
             if d["id"] not in old_off and d.get("g"):
                 add(f"of:{d['id']}", f"Oferta de FII logístico: {d['n']}", d.get("d") or "Oferta de cotas", d["l"], i="moneybag")
 
+    pd = PREV.get("distress")
+    if pd is not None:
+        old_ids = {x.get("id") for x in pd.get("items", [])}
+        for x in (data.get("distress") or {}).get("items", []):
+            if x.get("sc", 0) >= 70 and x["id"] not in old_ids:
+                add(f"dist:{x['id']}", f"Distress {x['sc']}: {x['t'][:80]}", " · ".join(x.get("why", [])) + " · " + x.get("s", ""), x.get("l"), i="rotating_light", p=4)
     if first or (NTFY_TOPIC and not pa.get("on")):  # 1a execucao, ou celular recem-conectado
         new = [x for x in new if first is False and x["t"] != "Painel conectado"] if not first else []
         new.insert(0, {"t": "Painel conectado", "m": "Os alertas do painel de mercado vão chegar aqui.", "l": None, "i": "white_check_mark", "p": 3, "a": now})
@@ -797,7 +913,7 @@ def main():
         prev = {}
     PREV = prev
     data = {"generated": int(time.time() * 1000)}
-    for key, fn in (("fiis", section_fiis), ("macro", section_macro), ("ntnb", section_ntnb), ("news", section_news), ("radar", section_radar)):
+    for key, fn in (("fiis", section_fiis), ("macro", section_macro), ("ntnb", section_ntnb), ("news", section_news), ("radar", section_radar), ("distress", section_distress)):
         t0 = time.time()
         try:
             data[key] = fn()
