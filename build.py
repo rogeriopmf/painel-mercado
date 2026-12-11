@@ -8,7 +8,7 @@ FNET/B3 (documentos dos FIIs e ofertas). Alertas vao para o painel e para o ntfy
 Se uma fonte falhar, mantem a secao da ultima versao publicada.
 """
 import base64, csv, gzip, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree as ET
 
@@ -164,6 +164,9 @@ def section_fiis():
     try:
         p, prev, _, _ = yahoo("IFIX.SA", rng="5d", events=False)
         ifix = {"v": round(p), "c": round((p / prev - 1) * 100, 2)}
+        r = get_json("https://query1.finance.yahoo.com/v8/finance/chart/IFIX.SA?range=2mo&interval=1d")["chart"]["result"][0]
+        cl = [c for c in (r.get("indicators", {}).get("quote") or [{}])[0].get("close") or [] if c is not None]
+        ifix["s"] = [round(c) for c in cl[-22:]]
     except Exception as e:  # noqa: BLE001
         log(f"ifix: {e}")
     upd = datetime.fromtimestamp(latest, BRT).strftime("%d/%m %H:%M") if latest else "-"
@@ -246,10 +249,14 @@ def section_macro():
 
 
 # ----------------------------------------------------------------- NTN-B (Tesouro IPCA+)
+TESOURO = {}
+
+
 def section_ntnb():
     url = ("https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/"
            "resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/PrecoTaxaTesouroDireto.csv")
     raw = get(url, timeout=180).decode("latin-1")
+    TESOURO["csv"] = raw
     series = {y: [] for y in NTNB_YEARS}
     for line in raw.splitlines():
         if not line.startswith("Tesouro IPCA+;"):
@@ -650,6 +657,99 @@ def section_alerts(data):
     return {"items": (new + items)[:40], "sent": sent, "on": bool(NTFY_TOPIC)}
 
 # ----------------------------------------------------------------- main
+# ----------------------------------------------------------------- historico (janelas dos quadros)
+HIST_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site", "hist.json")
+HIST_URL = PUBLISHED.rsplit("/", 1)[0] + "/hist.json"
+HIST_START = date(2016, 1, 1)
+
+
+def weekly(pts):
+    """[(date, valor)] -> ultimo valor de cada semana, como [dias desde 1970, valor]."""
+    out = {}
+    for d, v in sorted(pts):
+        if d >= HIST_START and v is not None:
+            out[d.isocalendar()[:2]] = (d, v)
+    return [[(d - date(1970, 1, 1)).days, round(v, 4)] for d, v in out.values()]
+
+
+def monthly(pts):
+    out = {}
+    for d, v in sorted(pts):
+        if d >= HIST_START and v is not None:
+            out[(d.year, d.month)] = (d, v)
+    return [[(d - date(1970, 1, 1)).days, round(v, 4)] for d, v in out.values()]
+
+
+def sgs_range(code, start):
+    """SGS limita consultas diarias a 10 anos: busca em janelas de 5 anos."""
+    today = datetime.now(BRT).date()
+    pts, a = [], start
+    while a <= today:
+        b = min(date(a.year + 5, 1, 1) - timedelta(days=1), today)
+        url = (f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados?formato=json"
+               f"&dataInicial={a:%d/%m/%Y}&dataFinal={b:%d/%m/%Y}")
+        pts += [(datetime.strptime(x["data"], "%d/%m/%Y").date(), num(x["valor"])) for x in get_json(url, timeout=60)]
+        a = b + timedelta(days=1)
+    return pts
+
+
+def yahoo_hist(sym, rng, interval):
+    r = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range={rng}&interval={interval}&events=div")["chart"]["result"][0]
+    ts = r.get("timestamp") or []
+    cl = (r.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+    pts = [(datetime.fromtimestamp(t, BRT).date(), c) for t, c in zip(ts, cl) if c is not None]
+    divs = [(datetime.fromtimestamp(d["date"], BRT).date(), d["amount"]) for d in (r.get("events") or {}).get("dividends", {}).values()]
+    return pts, sorted(divs)
+
+
+def section_hist():
+    """Historico desde 2016 (semanal; Selic e IPCA mensais) e 12 meses dos FIIs. Refeito 1 vez por dia."""
+    try:
+        old = get_json(HIST_URL + "?t=" + str(int(time.time())), tries=1)
+    except Exception:  # noqa: BLE001
+        old = {}
+    if old.get("gen", 0) > (time.time() - 20 * 3600) * 1000 and old.get("s"):
+        return old, "reaproveitado"
+    s = dict(old.get("s") or {})
+    jobs = {
+        "usd": lambda: {"n": "Dólar (USD/BRL)", "u": "R$", "dec": 4, "p": weekly(sgs_range(1, HIST_START))},
+        "eur": lambda: {"n": "Euro (EUR/BRL)", "u": "R$", "dec": 4, "p": weekly(sgs_range(21619, HIST_START))},
+        "selic": lambda: {"n": "Selic meta", "u": "%", "dec": 2, "p": monthly(sgs_range(432, HIST_START))},
+        "ipca": lambda: {"n": "IPCA 12 meses", "u": "%", "dec": 2, "p": monthly(sgs_range(13522, HIST_START))},
+        "ifix": lambda: {"n": "IFIX", "u": "pts", "dec": 0, "p": weekly(yahoo_hist("IFIX.SA", "max", "1wk")[0])},
+    }
+    for y in NTNB_YEARS:
+        def nt(y=y):
+            raw = TESOURO.get("csv") or get("https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/"
+                                            "resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/PrecoTaxaTesouroDireto.csv", timeout=180).decode("latin-1")
+            pts = []
+            for line in raw.splitlines():
+                if line.startswith("Tesouro IPCA+;") and line.split(";")[1].endswith(str(y)):
+                    p = line.split(";")
+                    pts.append((datetime.strptime(p[2], "%d/%m/%Y").date(), num(p[3])))
+            return {"n": f"NTN-B {y} (IPCA+)", "u": "%", "dec": 2, "p": weekly(pts)}
+        jobs[f"ntnb{y}"] = nt
+    for t in FUNDS:
+        def fii(t=t):
+            pts, divs = yahoo_hist(t + ".SA", "1y", "1d")
+            return {"n": t, "u": "R$", "dec": 2, "p": [[(d - date(1970, 1, 1)).days, round(v, 2)] for d, v in pts],
+                    "div": [[(d - date(1970, 1, 1)).days, round(v, 4)] for d, v in divs]}
+        jobs["fii:" + t] = fii
+    bad = []
+    for k, fn in jobs.items():
+        try:
+            v = fn()
+            if not v["p"]:
+                raise RuntimeError("vazio")
+            s[k] = v
+        except Exception as e:  # noqa: BLE001
+            bad.append(k)
+            log(f"historico {k}: {e}")
+    if not s:
+        raise RuntimeError("nenhuma serie")
+    return {"gen": int(time.time() * 1000) if len(bad) < len(jobs) else old.get("gen", 0), "s": s}, ("falhas: " + ",".join(bad) if bad else "ok")
+
+
 def main():
     global PREV
     try:
@@ -677,6 +777,14 @@ def main():
         if "alerts" in prev:
             data["alerts"] = prev["alerts"]
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    try:
+        t0 = time.time()
+        h, how = section_hist()
+        with open(HIST_OUT, "w", encoding="utf-8") as fh:
+            json.dump(h, fh, ensure_ascii=False, separators=(",", ":"))
+        log(f"historico {how} ({time.time() - t0:.1f}s)")
+    except Exception as e:  # noqa: BLE001
+        log(f"FALHOU historico: {e}")
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
     log(f"gravado {OUT}")
