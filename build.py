@@ -588,10 +588,15 @@ DIST_CAT = [  # (coluna, regex) - o primeiro que casar define a coluna
 ]
 DIST_BASE = {"leilao": 40, "rj": 35, "venda": 35, "credito": 22}
 DIST_IMOVEL = re.compile(r"galp(ão|ao|ões|oes)|armaz[eé]m|centros? de distribui|\bCDs?\b|f[aá]brica|plantas? (industrial|fabril)|\bplanta\b|im[oó]ve(l|is)|terrenos?|unidades? (industrial|fabril|produtiva)|frigor[ií]fico|usina|silos?|parque industrial|complexo industrial", re.I)
-DIST_FOCO = re.compile(r"log[ií]stic|industr|frigor|transport|armaz|agro|fertiliz|sider|metal[uú]rg|qu[ií]mic|papel|celulose|cer[aâ]mic|t[eê]xti|autope|distribuidora|atacad|frio|cold|porto|portu[aá]ri|f[aá]brica|usina|cal[cç]ad|m[oó]veis|embalag|aliment|bebid|pl[aá]stic|madeir|minera", re.I)
+DIST_FOCO = re.compile(r"log[ií]stic|industr|frigor|transport|armaz|agro|fertiliz|sider|metal[uú]rg|qu[ií]mic|papel|celulose|cer[aâ]mic|t[eê]xti|autope|distribuidora|atacad|frio|cold|porto|portu[aá]ri|f[aá]brica|usina|cal[cç]ad|\bm[oó]veis\b|embalag|aliment|bebid|pl[aá]stic|madeir|minera", re.I)
 DIST_SETOR = [("logística", r"log[ií]stic|transport|armaz|porto|portu[aá]ri|frio|cold"), ("indústria", r"industr|f[aá]brica|sider|metal[uú]rg|qu[ií]mic|papel|celulose|cer[aâ]mic|t[eê]xti|autope|pl[aá]stic|madeir|embalag"),
               ("agro e alimentos", r"agro|fertiliz|frigor|usina|aliment|bebid|gr[aã]os|cana"), ("varejo", r"varej|lojas?|supermerc|atacad|shopping"),
               ("saúde", r"hospital|sa[uú]de|cl[ií]nica|laborat"), ("educação", r"educa|faculdade|universidade|escola"), ("imobiliário", r"incorporador|construtora|imobili")]
+
+
+DIST_NOISE = re.compile(r"\b(apartamento|casa|resid[eê]ncia|residencial|im[oó]ve(l|is) rura(l|is)|fazenda|ve[ií]culos?|carros?|motos?|joias)\b", re.I)
+DIST_STAT = re.compile(r"pedidos de (recupera[cç][aã]o judicial|fal[eê]ncia).{0,50}(dispar|cresc|sobe|alta|recorde|aument|ca[ií]|recua|acumul)|(alta|aumento|recorde|n[uú]mero) (de|nos|dos) pedidos|empresas em recupera|serasa experian|indicador de", re.I)
+DIST_DEBT = re.compile(r"d[ií]vidas?|endivid|alavanc|credores|reduzir (a )?d[ií]vida|desalavanc", re.I)
 
 
 def dist_score(text):
@@ -600,6 +605,12 @@ def dist_score(text):
         return None
     why, sc = [], DIST_BASE[cat]
     why.append({"leilao": "Leilão ou UPI", "rj": "Recuperação judicial ou falência", "venda": "Estratégia de venda de ativos", "credito": "Pressão de crédito"}[cat])
+    if DIST_STAT.search(text):  # estatistica do mercado, sem empresa especifica: so informativo
+        return {"c": cat, "sc": 15, "f": False, "why": ["dado geral de mercado, sem empresa específica"], "st": ""}
+    if DIST_NOISE.search(text) and not DIST_FOCO.search(text):
+        sc -= 20; why.append("ativo residencial, rural ou não imobiliário (peso menor)")
+    if cat != "rj" and DIST_DEBT.search(text):
+        sc += 10; why.append("menciona dívida ou credores")
     if DIST_IMOVEL.search(text):
         sc += 25; why.append("cita imóvel (" + DIST_IMOVEL.search(text).group(0).lower() + ")")
     foco = bool(DIST_FOCO.search(text))
@@ -609,7 +620,7 @@ def dist_score(text):
     if m and (" bi" in m or int(re.sub(r"\D", "", m.split(",")[0]) or 0) >= 100):
         sc += 10; why.append("valor relevante (" + m + ")")
     setor = next((n for n, rx in DIST_SETOR if re.search(rx, text, re.I)), "")
-    return {"c": cat, "sc": min(100, sc), "f": foco, "why": why, "st": setor}
+    return {"c": cat, "sc": max(5, min(100, sc)), "f": foco, "why": why, "st": setor}
 
 
 def google_news(q):
@@ -666,18 +677,29 @@ def section_distress():
     if not ok:
         raise RuntimeError("nenhuma fonte de distress respondeu")
     old = (PREV.get("distress") or {}).get("items", [])
-    seen, items = set(), []
+    BAD_SRC = re.compile(r"instagram|facebook|youtube|tiktok|twitter|linkedin|threads|kwai", re.I)
+    stop = set("de da do das dos e em a o as os para por com no na nos nas que um uma sua seu ao à".split())
+    words = lambda t: {w for w in re.findall(r"\w{3,}", t.lower()) if w not in stop}
+    seen, items, kept = set(), [], []
     for x in sorted(raw + old, key=lambda x: -x["a"]):
         key = re.sub(r"\W+", " ", x["t"].lower()).strip()[:90]
-        if key in seen or x["a"] < now - 14 * 86400000:
+        if key in seen or x["a"] < now - 14 * 86400000 or BAD_SRC.search(x.get("s", "")):
             continue
         seen.add(key)
+        # mesma noticia em varios veiculos: fica a primeira, com a contagem de fontes
+        ws = words(x["t"])
+        dup = next((k for k in kept if len(ws & k[0]) / max(1, len(ws | k[0])) >= 0.5), None)
+        if dup:
+            dup[1]["n"] = dup[1].get("n", 1) + 1
+            continue
         if "sc" not in x:
             s = dist_score(x["t"] + " " + x.get("d", ""))
             if not s:
                 continue
             x.update(s)
         x["id"] = x.get("id") or hashlib.md5(key.encode("utf-8")).hexdigest()[:10]
+        x["n"] = 1
+        kept.append((ws, x))
         items.append(x)
     items.sort(key=lambda x: (-x["sc"], -x["a"]))
     return {"items": items[:160]}

@@ -104,7 +104,7 @@
       const n = (p) => open.filter((x) => x.p === p).length;
       ct.innerHTML = open.length ? '<b style="color:#fca5a5">' + n('a') + '</b> alta · <b style="color:#fde68a">' + n('m') + '</b> média · <b style="color:#bfdbfe">' + n('b') + '</b> baixa' : '';
       const row = (x) => '<div class="td-it' + (x.done ? ' done' : '') + '" data-id="' + x.id + '"><button class="td-ck' + (x.done ? ' on' : '') + '" data-a="ck">' + (x.done ? '✓' : '') + '</button>' +
-        '<span class="td-tx">' + esc(x.t) + '</span><button class="td-pl ' + x.p + '" data-a="pr">' + PR[x.p] + '</button>' +
+        '<span class="td-tx">' + esc(x.t) + (x.l ? ' <a href="' + esc(x.l) + '" target="_blank" rel="noopener" style="color:#f59e0b;text-decoration:none">↗</a>' : '') + '</span><button class="td-pl ' + x.p + '" data-a="pr">' + PR[x.p] + '</button>' +
         '<button class="td-del' + (armed === x.id ? ' arm' : '') + '" data-a="del">' + (armed === x.id ? 'Apagar?' : '🗑') + '</button></div>';
       ls.innerHTML = (open.length ? open.map(row).join('') : '<div class="td-msg">Nada pendente. Toque em ＋ Nova para criar uma tarefa.</div>') +
         (done.length ? '<div class="td-sec">CONCLUÍDAS · ' + done.length + '</div>' + done.map(row).join('') : '');

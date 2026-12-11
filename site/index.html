@@ -152,6 +152,8 @@
   .rpm { font-size:.75em; color:var(--mu); }
   .rpb { font-size:1em; line-height:1.45; overflow-y:auto; color:#e8ecf1; white-space:pre-line; }
   .rpl { position:absolute; top:2.4vh; right:2.4vw; font-size:.8em; font-weight:700; color:var(--bg); background:var(--or); border-radius:.6em; padding:.45em .9em; text-decoration:none; }
+  /* Radar de distress */
+  .dsc { height:100%; box-sizing:border-box; font-size:calc(var(--u)*5.2); }
   /* Tarefas */
   .tdc { height:100%; box-sizing:border-box; position:relative; font-size:calc(var(--u)*5.4); }
   #todo { height:100%; }
@@ -193,6 +195,9 @@
     <div class="card rc"><div class="hd">OFERTAS DE FII<small>mercado · 45 dias · logístico em dourado</small></div><div class="rl" id="roff"></div></div>
     <div class="card rc"><div class="hd">ALERTAS<small>7 dias · também no celular</small></div><div class="rl" id="ralr"></div></div>
   </section>
+  <section class="view distv">
+    <div class="card dsc" id="dist"></div>
+  </section>
   <section class="view tarefas">
     <div class="card tdc"><div id="todo"></div>
       <div class="tk" id="tk"><b>Conectar a lista de tarefas</b><span>Cole o token do GitHub com acesso ao repositório painel-todo. Ele fica salvo só neste aparelho.</span>
@@ -201,7 +206,7 @@
     </div>
   </section>
 </div>
-<div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button><button class="tab" data-v="2">Radar</button><button class="tab" data-v="3">Tarefas</button><button class="tab rf" id="rf">↻ Atualizar</button></div>
+<div class="bar"><button class="tab on" data-v="0">Mercado</button><button class="tab" data-v="1">FIIs</button><button class="tab" data-v="2">Radar</button><button class="tab" data-v="3">Distress</button><button class="tab" data-v="4">Tarefas</button><button class="tab rf" id="rf">↻ Atualizar</button></div>
 <button id="fs">⛶ tela cheia</button>
 <div id="upd"></div>
 <div id="rpop" class="ovl"><div class="pan rpan" id="rpan"></div></div>
@@ -212,6 +217,7 @@
 <div id="wxbig" class="ovl"><div class="pan" id="wxpan"></div></div>
 <div id="macbig" class="ovl"><div class="pan" id="macpan"></div></div>
 <script src="hist.js"></script>
+<script src="distress.js"></script>
 <script src="todo.js"></script>
 <script src="app.js"></script>
 </body>

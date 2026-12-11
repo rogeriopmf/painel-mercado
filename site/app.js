@@ -21,8 +21,8 @@ document.querySelectorAll('.tab[data-v]').forEach((b) => b.onclick = () => go(+b
 if (location.hash === '#fiis') go(1);
 window.addEventListener('hashchange', () => go(location.hash === '#fiis' ? 1 : 0));
 let sx = null, sy = null;
-document.addEventListener('touchstart', (e) => { if (e.target.closest('.list, .td-ls, .rl, input')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(3, view + (dx < 0 ? 1 : -1)))); sx = null; });
+document.addEventListener('touchstart', (e) => { if (e.target.closest('.list, .td-ls, .rl, .ds-l, input')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(4, view + (dx < 0 ? 1 : -1)))); sx = null; });
 
 // ------------------------------------------------------------ tela cheia + tela sempre acesa
 let lock = null;
@@ -56,7 +56,7 @@ setInterval(load, 5 * 60000);
 function render() {
   if (!data) return;
   $('upd').textContent = 'dados ' + ago(data.generated);
-  renderMacro(data.macro); renderNtnb(data.ntnb); renderNews(data.news); renderFiis(data.fiis); renderRadar(data);
+  renderMacro(data.macro); renderNtnb(data.ntnb); renderNews(data.news); renderFiis(data.fiis); renderRadar(data); if (window.dist) dist.setData(data.distress);
 }
 setInterval(() => data && ($('upd').textContent = 'dados ' + ago(data.generated)), 30000);
 
@@ -329,3 +329,6 @@ $('tks').onclick = () => { const v = $('tki').value.trim(); if (!v) return; tok.
 $('tkc').onclick = () => $('tk').classList.toggle('on');
 // o teclado do iPad pode rolar a pagina de lado ao focar o campo: ao sair do campo, volta para a tela certa
 document.addEventListener('focusout', () => setTimeout(() => go(view), 50));
+
+// ------------------------------------------------------------ Radar de distress (a lista de alvos vem do repositorio privado, com o token das Tarefas)
+window.dist = mountDistress($('dist'), { load: async () => null, token: tok.get, open: (x) => { if (x && x.l) window.open(x.l, '_blank', 'noopener'); } });
