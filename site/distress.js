@@ -90,7 +90,7 @@
         '<h3><span class="ds-b ' + level(x.sc) + '">' + x.sc + '</span>' + esc(x.t) + '</h3>' +
         '<div class="m">' + esc(x.s) + ' · ' + new Date(x.a).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (x.n > 1 ? ' · mesma notícia em ' + x.n + ' fontes' : '') + (x.st ? ' · ' + esc(x.st) : '') + '</div>' +
         '<div class="w"><b>Por que importa</b><ul style="margin:.3em 0 0 1.1em;padding:0">' + why + '</ul></div>' +
-        (x.d && norm(x.d) !== norm(x.t) ? '<div class="d">' + esc(x.d) + '</div>' : '') +
+        (x.d && !norm(x.d).startsWith(norm(x.t).slice(0, 60)) ? '<div class="d">' + esc(x.d) + '</div>' : '') +
         '<div class="ds-tip">toque fora dos botões para fechar</div>';
       po.classList.add('on');
     }
