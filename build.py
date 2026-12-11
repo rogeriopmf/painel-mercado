@@ -661,6 +661,7 @@ def section_alerts(data):
 HIST_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site", "hist.json")
 HIST_URL = PUBLISHED.rsplit("/", 1)[0] + "/hist.json"
 HIST_START = date(2016, 1, 1)
+HIST_VER = 2  # mudar refaz o historico na proxima coleta
 
 
 def weekly(pts):
@@ -728,7 +729,7 @@ def section_hist():
         old = get_json(HIST_URL + "?t=" + str(int(time.time())), tries=1)
     except Exception:  # noqa: BLE001
         old = {}
-    if old.get("gen", 0) > (time.time() - 20 * 3600) * 1000 and old.get("s"):
+    if old.get("v") == HIST_VER and old.get("gen", 0) > (time.time() - 20 * 3600) * 1000 and old.get("s"):
         return old, "reaproveitado"
     s = dict(old.get("s") or {})
     jobs = {
@@ -767,7 +768,7 @@ def section_hist():
             log(f"historico {k}: {e}")
     if not s:
         raise RuntimeError("nenhuma serie")
-    return {"gen": int(time.time() * 1000) if len(bad) < len(jobs) else old.get("gen", 0), "s": s}, ("falhas: " + ",".join(bad) if bad else "ok")
+    return {"v": HIST_VER, "gen": int(time.time() * 1000) if len(bad) < len(jobs) else old.get("gen", 0), "s": s}, ("falhas: " + ",".join(bad) if bad else "ok")
 
 
 def main():
