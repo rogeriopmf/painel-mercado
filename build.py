@@ -702,6 +702,26 @@ def yahoo_hist(sym, rng, interval):
     return pts, sorted(divs)
 
 
+def b3_index(idx):
+    """Fechamentos diarios de um indice da B3 (o Yahoo so tem o IFIX de hoje), ano a ano desde 2016."""
+    pts = []
+    for y in range(HIST_START.year, datetime.now(BRT).year + 1):
+        q = base64.b64encode(json.dumps({"index": idx, "language": "pt-br", "year": str(y)}).encode()).decode()
+        j = get_json("https://sistemaswebb3-listados.b3.com.br/indexStatisticsProxy/IndexCall/GetPortfolioDay/" + q, timeout=40)
+        rows = next((v for v in j.values() if isinstance(v, list) and v and isinstance(v[0], dict) and "day" in v[0]), [])
+        for r in rows:
+            for m in range(1, 13):
+                v = r.get(f"rateValue{m}")
+                if v:
+                    try:
+                        pts.append((date(y, m, int(r["day"])), num(v)))
+                    except ValueError:
+                        pass
+    if len(pts) < 100:
+        raise RuntimeError("B3 sem historico")
+    return pts
+
+
 def section_hist():
     """Historico desde 2016 (semanal; Selic e IPCA mensais) e 12 meses dos FIIs. Refeito 1 vez por dia."""
     try:
@@ -716,7 +736,7 @@ def section_hist():
         "eur": lambda: {"n": "Euro (EUR/BRL)", "u": "R$", "dec": 4, "p": weekly(sgs_range(21619, HIST_START))},
         "selic": lambda: {"n": "Selic meta", "u": "%", "dec": 2, "p": monthly(sgs_range(432, HIST_START))},
         "ipca": lambda: {"n": "IPCA 12 meses", "u": "%", "dec": 2, "p": monthly(sgs_range(13522, HIST_START))},
-        "ifix": lambda: {"n": "IFIX", "u": "pts", "dec": 0, "p": weekly(yahoo_hist("IFIX.SA", "max", "1wk")[0])},
+        "ifix": lambda: {"n": "IFIX", "u": "pts", "dec": 0, "p": weekly(b3_index("IFIX"))},
     }
     for y in NTNB_YEARS:
         def nt(y=y):

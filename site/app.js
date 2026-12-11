@@ -63,15 +63,16 @@ setInterval(() => data && ($('upd').textContent = 'dados ' + ago(data.generated)
 // cambio ao vivo direto do celular (AwesomeAPI); o data.json so serve de reserva
 let fxLive = null;
 function renderFx(list) {
-  (list || []).forEach((x, i) => {
+  (list || []).filter((x) => x.n !== 'GBP/BRL').forEach((x, i) => {
+    if (!$('fx' + i)) return;
     $('fx' + i).innerHTML = '<div class="lbl">' + x.n + '<span class="' + cls(x.c) + '">' + pct(x.c) + '</span></div><div class="v">' + f(x.v, 4) + '</div>' + spark(x.s, x.c < 0 ? '#f87171' : '#34d399');
   });
 }
 async function loadFx() {
   try {
     const A = 'https://economia.awesomeapi.com.br/json/';
-    const pairs = [['USD/BRL', 'USD-BRL', 'USDBRL'], ['EUR/BRL', 'EUR-BRL', 'EURBRL'], ['GBP/BRL', 'GBP-BRL', 'GBPBRL']];
-    const last = await (await fetch(A + 'last/USD-BRL,EUR-BRL,GBP-BRL', { cache: 'no-store' })).json();
+    const pairs = [['USD/BRL', 'USD-BRL', 'USDBRL'], ['EUR/BRL', 'EUR-BRL', 'EURBRL']];
+    const last = await (await fetch(A + 'last/USD-BRL,EUR-BRL', { cache: 'no-store' })).json();
     const hist = await Promise.all(pairs.map((p) => fetch(A + 'daily/' + p[1] + '/22').then((r) => r.json())));
     fxLive = pairs.map((p, i) => ({ n: p[0], v: +last[p[2]].bid, c: +last[p[2]].pctChange, s: hist[i].map((h) => +h.bid).reverse() }));
     renderFx(fxLive);
@@ -101,6 +102,7 @@ function renderNtnb(n) {
 
 function renderFiis(d) {
   if (!d || !d.rows) return;
+  if (d.ifix) $('ifx').innerHTML = '<div class="lbl">IFIX<span class="' + cls(d.ifix.c) + '">' + pct(d.ifix.c) + '</span></div><div class="v">' + f(d.ifix.v, 0) + '</div>' + spark(d.ifix.s, d.ifix.c < 0 ? '#f87171' : '#34d399');
   if (d.ifix) { $('ix').textContent = f(d.ifix.v, 0); $('ixc').textContent = pct(d.ifix.c); $('ixc').className = cls(d.ifix.c); }
   const cnt = {}; d.rows.forEach((r) => { if (r.ref) cnt[r.ref] = (cnt[r.ref] || 0) + 1; });
   const main = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '–';
@@ -108,7 +110,7 @@ function renderFiis(d) {
   $('fu').textContent = 'B3 ' + d.upd + ' · CVM ' + main + (odd.length ? ' (' + odd.join(', ') + ')' : '');
   $('grid').innerHTML = d.rows.map((r) => {
     const extra = r.dy != null && r.dyr != null && Math.abs(r.dy - r.dyr) > 2;
-    return '<div class="card fc"><div class="h"><span class="t">' + r.t + '</span><span>' + f(r.p) + '</span><span class="' + cls(r.c) + '">' + pct(r.c) + '</span></div>' +
+    return '<div class="card fc" data-t="' + r.t + '"><div class="h"><span class="t">' + r.t + '</span><span>' + f(r.p) + '</span><span class="' + cls(r.c) + '">' + pct(r.c) + '</span></div>' +
       '<div class="m"><div>P/VP <span>' + f(r.pvp) + '</span></div><div>DY <span' + (extra ? ' class="warn"' : '') + '>' + (r.dy == null ? '–' : f(r.dy, 1) + '%') + '</span></div>' +
       '<div>PL <span>' + (r.pl == null ? '–' : f(r.pl, 1) + ' bi') + '</span></div><div>Alav <span' + (r.alav >= 30 ? ' class="warn"' : '') + '>' + (r.alav == null ? '–' : f(r.alav, 0) + '%') + '</span></div></div>' +
       (extra ? '<div class="rec">DY recorrente ' + f(r.dyr, 1) + '%</div>' : '') + '</div>';
@@ -238,10 +240,61 @@ function renderMacBig() {
   $('macpan').innerHTML = '<div class="mb-h"><b>Juros e inflação</b><span>projeções para o fim de cada ano' + (fo.ref ? ' · Focus de ' + fo.ref : '') + '</span></div>' +
     '<table class="mb-t"><tr><th></th><th>Atual</th>' + yrs.map((y) => '<th>' + y + '</th>').join('') + '</tr>' +
     rows.map((r) => '<tr><td>' + r[0] + '</td><td class="cur">' + (r[1] == null ? '–' : f(r[1]) + '%') + '<small>' + r[2] + '</small></td>' + yrs.map((y) => cell((P[r[3]] || {})[y])).join('') + '</tr>').join('') +
-    '</table><div class="wb-src">Fontes: Banco Central do Brasil — atual: SGS (Selic meta 432, IPCA 12 m 13522, IGP-M 189 e INCC 192, acumulados em 12 meses); projeções: Relatório Focus / Expectativas de Mercado, mediana.</div><div class="wb-tip">toque para fechar</div>';
+    '</table><div class="hb-h"><span class="hb-st" id="macst"></span><span class="hb-per" id="macper"></span></div><div class="macch" id="macch"></div>' +
+    '<div class="wb-src">Fontes: Banco Central do Brasil — atual: SGS (Selic meta 432, IPCA 12 m 13522, IGP-M 189 e INCC 192, acumulados em 12 meses); projeções: Relatório Focus / Expectativas de Mercado, mediana. ' + HSRC.mac + '</div><div class="wb-tip">toque para fechar</div>';
+  macHist();
+}
+// ------------------------------------------------------------ janelas de historico (dois toques abrem, um toque fecha)
+const HSRC = {
+  ntnb: 'Fonte: Tesouro Transparente (Tesouro IPCA+, taxa de compra; fim de cada semana).',
+  usd: 'Fonte: Banco Central do Brasil, SGS 1 (dólar comercial, venda; fim de cada semana).',
+  eur: 'Fonte: Banco Central do Brasil, SGS 21619 (euro, venda; fim de cada semana).',
+  ifix: 'Fonte: B3, via Yahoo Finance (IFIX; fechamento de cada semana).',
+  fii: 'Fonte: B3, via Yahoo Finance (fechamento diário e rendimentos pagos por cota).',
+  mac: 'Histórico: Banco Central, SGS 432 (Selic meta) e 13522 (IPCA 12 meses); valor de fim de mês.',
+};
+let hcur = null;
+function drawCur() {
+  if (!hcur) return;
+  $('hb-per').innerHTML = hcur.pers.map((p) => '<button data-p="' + p[0] + '"' + (p[0] === hcur.per ? ' class="on"' : '') + '>' + p[1] + '</button>').join('');
+  $('hb-st').innerHTML = drawHist($(hcur.box || 'hb-ch'), hcur.series, hcur.per);
+  if (hcur.divs) { $('hb-dv').classList.add('on'); $('hb-dt').innerHTML = drawDivs($('hb-dv'), hcur.series[0]); } else { $('hb-dv').classList.remove('on'); $('hb-dt').innerHTML = ''; }
+}
+const LONG = [['1a', '1 ano'], ['5a', '5 anos'], ['tudo', 'desde 2016']];
+async function openHist(keys, title, src, opt) {
+  opt = opt || {};
+  $('hb-t').textContent = title; $('hb-src').textContent = src; $('hb-st').innerHTML = ''; $('hb-ch').innerHTML = '<div style="color:var(--mu);padding:2vh">carregando histórico…</div>';
+  $('hb-dv').classList.remove('on'); $('hb-dt').innerHTML = ''; $('hb-per').innerHTML = '';
+  $('hbig').classList.add('on');
+  try {
+    const h = await loadHist('hist.json');
+    const series = keys.map((k) => h.s[k]).filter(Boolean);
+    hcur = { series, per: opt.per || '5a', pers: opt.pers || LONG, divs: opt.divs };
+    requestAnimationFrame(drawCur);
+  } catch (_) { $('hb-ch').innerHTML = '<div style="color:var(--mu);padding:2vh">Histórico indisponível agora. Tente de novo em instantes.</div>'; }
+}
+$('hb-per').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (!b) return; e.stopPropagation(); hcur.per = b.dataset.p; drawCur(); });
+$('hbig').addEventListener('click', () => { $('hbig').classList.remove('on'); hcur = null; });
+$('nt').addEventListener('click', () => dbl($('nt'), () => openHist(['ntnb2035', 'ntnb2045'], 'NTN-B · taxa IPCA+', HSRC.ntnb)));
+$('ifx').addEventListener('click', () => dbl($('ifx'), () => openHist(['ifix'], 'IFIX', HSRC.ifix)));
+$('fx0').addEventListener('click', () => dbl($('fx0'), () => openHist(['usd'], 'Dólar · USD/BRL', HSRC.usd)));
+$('fx1').addEventListener('click', () => dbl($('fx1'), () => openHist(['eur'], 'Euro · EUR/BRL', HSRC.eur)));
+$('grid').addEventListener('click', (e) => { const c = e.target.closest('.fc[data-t]'); if (c) dbl(c, () => openHist(['fii:' + c.dataset.t], c.dataset.t + ' · cota nos últimos 12 meses', HSRC.fii, { per: '1a', pers: [['1a', '12 meses']], divs: true })); });
+window.addEventListener('resize', () => { if (hcur) drawCur(); if (mcur) drawMac(); });
+
+// Selic/IPCA: tabela atual + Focus e, embaixo, o historico desde 2016
+let mcur = null;
+function drawMac() {
+  if (!mcur || !$('macch')) return;
+  $('macper').innerHTML = LONG.map((p) => '<button data-p="' + p[0] + '"' + (p[0] === mcur.per ? ' class="on"' : '') + '>' + p[1] + '</button>').join('');
+  $('macst').innerHTML = drawHist($('macch'), mcur.series, mcur.per);
+}
+async function macHist() {
+  try { const h = await loadHist('hist.json'); mcur = { series: [h.s.selic, h.s.ipca].filter(Boolean), per: mcur ? mcur.per : 'tudo' }; requestAnimationFrame(drawMac); }
+  catch (_) { if ($('macch')) $('macch').innerHTML = '<div style="color:var(--mu)">Histórico indisponível agora.</div>'; }
 }
 $('mac').addEventListener('click', () => { if (macData) dbl($('mac'), () => { renderMacBig(); $('macbig').classList.add('on'); }); });
-$('macbig').addEventListener('click', () => $('macbig').classList.remove('on'));
+$('macbig').addEventListener('click', (e) => { const b = e.target.closest('#macper button[data-p]'); if (b) { mcur.per = b.dataset.p; drawMac(); return; } $('macbig').classList.remove('on'); });
 $('wx').addEventListener('click', () => { if (wxData) dbl($('wx'), () => { renderWxBig(); $('wxbig').classList.add('on'); }); });
 $('wxbig').addEventListener('click', () => $('wxbig').classList.remove('on'));
 weather(); setInterval(weather, 30 * 60000);

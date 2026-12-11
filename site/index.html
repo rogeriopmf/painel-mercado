@@ -74,7 +74,7 @@
   .wb-tip { font-size:calc(var(--u)*2.3); color:var(--mu); text-align:center; }
   /* Selic/IPCA expandido */
   #mac { cursor:pointer; }
-  .mb-t { width:100%; border-collapse:collapse; flex:1; }
+  .mb-t { width:100%; border-collapse:collapse; flex:none; }
   .mb-t th { font-size:calc(var(--u)*3); color:var(--mu); font-weight:700; text-align:right; padding:1vh 1.4vw; border-bottom:1px solid var(--line); }
   .mb-t th:first-child, .mb-t td:first-child { text-align:left; }
   .mb-t td { font-size:calc(var(--u)*5.2); font-weight:700; text-align:right; padding:1.2vh 1.4vw; border-bottom:1px solid var(--line); }
@@ -112,6 +112,21 @@
   .ri.hi .tt, .it.deal .tt { color:#fbbf24; }
   .ri .tg, .rph .tg { font-size:calc(var(--u)*2.4); color:var(--bg); background:var(--or); border-radius:.6vh; padding:0 .5vw; margin-right:.5vw; font-weight:700; vertical-align:middle; }
   .rempty { font-size:calc(var(--u)*2.8); color:var(--mu); padding-top:1vh; }
+  /* janelas de historico */
+  #nt, #ifx, #fx0, #fx1, .fc { cursor:pointer; }
+  .hb-h { display:flex; justify-content:space-between; align-items:center; gap:2vw; }
+  .hb-h b { font-size:calc(var(--u)*4.6); }
+  .hb-per { display:flex; gap:.8vw; }
+  .hb-per button { font:inherit; font-size:calc(var(--u)*2.8); color:var(--tx); background:#2a2418; border:1px solid var(--line); border-radius:1.2vh; padding:.6vh 1.4vw; }
+  .hb-per button.on { background:var(--or); color:var(--bg); border-color:var(--or); font-weight:700; }
+  .hb-st { display:flex; flex-direction:column; gap:.4vh; }
+  .hs { display:flex; align-items:baseline; gap:1.6vw; font-size:calc(var(--u)*2.8); color:var(--mu); flex-wrap:wrap; }
+  .hs b { color:var(--tx); } .hs > b { min-width:12vw; } .hs small { font-size:.85em; }
+  .hs i { width:1.4vh; height:1.4vh; border-radius:50%; display:inline-block; align-self:center; }
+  .hb-ch { flex:1; min-height:0; }
+  .hb-dv { height:16vh; display:none; } .hb-dv.on { display:block; }
+  .hb-dt { font-size:calc(var(--u)*2.8); color:var(--mu); } .hb-dt b { color:var(--tx); }
+  .macch { flex:1; min-height:18vh; }
   /* primeiro toque: so marca (o segundo abre) */
   .tap1 { box-shadow:inset 0 0 0 .35vh rgba(245,158,11,.55); border-radius:1vh; }
   /* Radar: janela de resumo */
@@ -144,8 +159,8 @@
     <div class="card wx" id="wx"><div class="lbl">carregando previsão…</div></div>
     <div class="card nt" id="nt"><div class="lbl">NTN-B · IPCA+</div></div>
     <div class="card fx" id="fx0"></div>
+    <div class="card fx" id="ifx"><div class="lbl">IFIX</div></div>
     <div class="card fx" id="mac"></div>
-    <div class="card fx" id="fx2"></div>
     <div class="card fx" id="fx1"></div>
     <div class="card news">
       <div class="hd">NOTÍCIAS<div class="r"><span id="pz"></span><span id="clk"></span></div></div>
@@ -174,8 +189,13 @@
 <button id="fs">⛶ tela cheia</button>
 <div id="upd"></div>
 <div id="rpop" class="ovl"><div class="pan rpan" id="rpan"></div></div>
+<div id="hbig" class="ovl"><div class="pan" id="hpan">
+  <div class="hb-h"><b id="hb-t"></b><span class="hb-per" id="hb-per"></span></div>
+  <div class="hb-st" id="hb-st"></div><div class="hb-ch" id="hb-ch"></div><div class="hb-dv" id="hb-dv"></div><div class="hb-dt" id="hb-dt"></div>
+  <div class="wb-src" id="hb-src"></div><div class="wb-tip">toque para fechar</div></div></div>
 <div id="wxbig" class="ovl"><div class="pan" id="wxpan"></div></div>
 <div id="macbig" class="ovl"><div class="pan" id="macpan"></div></div>
+<script src="hist.js"></script>
 <script src="todo.js"></script>
 <script src="app.js"></script>
 </body>
