@@ -599,6 +599,9 @@ DIST_STAT = re.compile(r"pedidos de (recupera[cç][aã]o judicial|fal[eê]ncia).
 DIST_DEBT = re.compile(r"d[ií]vidas?|endivid|alavanc|credores|reduzir (a )?d[ií]vida|desalavanc", re.I)
 
 
+DIST_OFF = re.compile(r"fra[cç][oõ]es|grupamento|delegacia|pol[ií]cia|\bpres[oa]s?\b", re.I)
+
+
 def dist_score(text):
     cat = next((c for c, rx in DIST_CAT if re.search(rx, text, re.I)), None)
     if not cat:
@@ -607,6 +610,10 @@ def dist_score(text):
     why.append({"leilao": "Leilão ou UPI", "rj": "Recuperação judicial ou falência", "venda": "Estratégia de venda de ativos", "credito": "Pressão de crédito"}[cat])
     if DIST_STAT.search(text):  # estatistica do mercado, sem empresa especifica: so informativo
         return {"c": cat, "sc": 15, "f": False, "why": ["dado geral de mercado, sem empresa específica"], "st": ""}
+    if DIST_OFF.search(text):  # leilao de fracoes de acoes, caso policial etc.: fica so como registro
+        return {"c": cat, "sc": 10, "f": False, "why": ["não envolve venda de imóvel"], "st": ""}
+    if cat == "leilao" and not DIST_IMOVEL.search(text):
+        sc -= 15; why.append("leilão sem imóvel citado (peso menor)")
     if DIST_NOISE.search(text) and not DIST_FOCO.search(text):
         sc -= 20; why.append("ativo residencial, rural ou não imobiliário (peso menor)")
     if cat != "rj" and DIST_DEBT.search(text):
@@ -688,15 +695,14 @@ def section_distress():
         seen.add(key)
         # mesma noticia em varios veiculos: fica a primeira, com a contagem de fontes
         ws = words(x["t"])
-        dup = next((k for k in kept if len(ws & k[0]) / max(1, len(ws | k[0])) >= 0.5), None)
+        dup = next((k for k in kept if len(ws & k[0]) / max(1, min(len(ws), len(k[0]))) >= 0.6), None)
         if dup:
             dup[1]["n"] = dup[1].get("n", 1) + 1
             continue
-        if "sc" not in x:
-            s = dist_score(x["t"] + " " + x.get("d", ""))
-            if not s:
-                continue
-            x.update(s)
+        s = dist_score(x["t"] + " " + x.get("d", ""))  # sempre recalcula: mudanca de regra vale para o historico
+        if not s:
+            continue
+        x.update(s)
         x["id"] = x.get("id") or hashlib.md5(key.encode("utf-8")).hexdigest()[:10]
         x["n"] = 1
         kept.append((ws, x))
