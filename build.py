@@ -664,7 +664,7 @@ def cvm_ipe():
             continue
         name = r.get("Nome_Companhia", "").strip()
         subj = (r.get("Assunto") or r.get("Tipo") or "").strip()
-        out.append({"t": name + ": " + (subj or r["Categoria"]), "s": "CVM · " + r["Categoria"], "l": r.get("Link_Download", ""),
+        out.append({"t": html.unescape(html.unescape(name + ": " + (subj or r["Categoria"]))), "s": "CVM · " + r["Categoria"], "l": r.get("Link_Download", ""),
                     "a": int(datetime(d.year, d.month, d.day, 12, tzinfo=BRT).timestamp() * 1000), "d": subj, "co": name})
     return out
 
