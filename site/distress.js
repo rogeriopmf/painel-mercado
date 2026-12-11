@@ -102,7 +102,7 @@
           const r = await fetch(REPO + 'todos.json?t=' + Date.now(), { headers: hdr(), cache: 'no-store' });
           let list = [], sha;
           if (r.ok) { const j = await r.json(); sha = j.sha; list = JSON.parse(unb64(j.content) || '[]'); }
-          if (!list.some((y) => y.l === x.l)) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: 'Lead distress: ' + x.t.slice(0, 120), p, done: false, c: Date.now(), l: x.l });
+          if (!list.some((y) => y.l === x.l)) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: 'Lead distress: ' + x.t.slice(0, 120), p, g: 'w', done: false, c: Date.now(), l: x.l });
           const body = { message: 'Tarefas: lead do radar de distress', content: b64(JSON.stringify(list, null, 1) + '\n') };
           if (sha) body.sha = sha;
           const w = await fetch(REPO + 'todos.json', { method: 'PUT', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

@@ -34,6 +34,10 @@
   .td-del.arm { background:#991b1b; color:#fff; font-weight:700; }
   .td-sec { font-size:.55em; color:#8a94a3; letter-spacing:.1em; font-weight:700; padding:.8em 0 .2em; }
   .td-msg { font-size:.65em; color:#8a94a3; padding:1em .2em; }
+  .td-tb { display:flex; gap:.35em; }
+  .td-tab { font:inherit; font-size:.68em; font-weight:700; color:#8a94a3; background:transparent; border:1px solid #2f3746; border-radius:2em; padding:.3em .9em; white-space:nowrap; }
+  .td-tab.on { color:#11151b; background:#f59e0b; border-color:#f59e0b; }
+  .td-tab i { font-style:normal; font-weight:400; opacity:.8; margin-left:.3em; }
   `;
 
   function b64(str) { const by = new TextEncoder().encode(str); let s = ''; by.forEach((c) => (s += String.fromCharCode(c))); return btoa(s); }
@@ -44,7 +48,7 @@
 
   window.mountTodo = function (root, opts) {
     if (!document.getElementById('td-css')) { const st = document.createElement('style'); st.id = 'td-css'; st.textContent = css; document.head.appendChild(st); }
-    root.innerHTML = '<div class="td"><div class="td-hd"><span class="td-tt">TAREFAS</span><span class="td-ct"></span><span class="td-sy"></span>' +
+    root.innerHTML = '<div class="td"><div class="td-hd"><span class="td-tt">TAREFAS</span><span class="td-tb"><button class="td-tab" data-g="w">Trabalho</button><button class="td-tab" data-g="p">Pessoal</button></span><span class="td-ct"></span><span class="td-sy"></span>' +
       '<button class="td-btn go td-add">＋ Nova</button></div>' +
       '<div class="td-new"><input class="td-in" maxlength="140" placeholder="Nova tarefa…" enterkeyhint="done">' +
       '<button class="td-pl a" data-p="a">Alta</button><button class="td-pl m dim" data-p="m">Média</button><button class="td-pl b dim" data-p="b">Baixa</button>' +
@@ -53,6 +57,9 @@
     const $ = (s) => root.querySelector(s);
     const ls = $('.td-ls'), box = $('.td-new'), inp = $('.td-in'), sy = $('.td-sy'), ct = $('.td-ct');
     let list = [], remote = [], sha = null, queue = [], busy = false, synced = 0, err = '', newP = 'a', armed = null;
+    // aba: w = trabalho (padrao, inclui as tarefas antigas sem aba), p = pessoal
+    let tab = 'w'; try { tab = localStorage.getItem('todoTab') === 'p' ? 'p' : 'w'; } catch (_) {}
+    const grp = (x) => (x.g === 'p' ? 'p' : 'w');
 
     const hdr = () => ({ Authorization: 'Bearer ' + opts.token(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
     function status() {
@@ -99,14 +106,17 @@
     const setF = (id, k, v) => (a) => a.map((x) => (x.id === id ? { ...x, [k]: v, ...(k === 'done' ? { dd: v ? Date.now() : 0 } : {}) } : x));
 
     function render() {
-      const open = list.filter((x) => !x.done).sort((x, y) => ORDER[x.p] - ORDER[y.p] || x.c - y.c);
-      const done = list.filter((x) => x.done).sort((x, y) => (y.dd || 0) - (x.dd || 0));
+      const pend = (g) => list.filter((x) => !x.done && grp(x) === g).length;
+      root.querySelectorAll('.td-tab').forEach((el) => { el.classList.toggle('on', el.dataset.g === tab); el.innerHTML = (el.dataset.g === 'w' ? 'Trabalho' : 'Pessoal') + '<i>' + pend(el.dataset.g) + '</i>'; });
+      const mine = list.filter((x) => grp(x) === tab);
+      const open = mine.filter((x) => !x.done).sort((x, y) => ORDER[x.p] - ORDER[y.p] || x.c - y.c);
+      const done = mine.filter((x) => x.done).sort((x, y) => (y.dd || 0) - (x.dd || 0));
       const n = (p) => open.filter((x) => x.p === p).length;
       ct.innerHTML = open.length ? '<b style="color:#fca5a5">' + n('a') + '</b> alta · <b style="color:#fde68a">' + n('m') + '</b> média · <b style="color:#bfdbfe">' + n('b') + '</b> baixa' : '';
       const row = (x) => '<div class="td-it' + (x.done ? ' done' : '') + '" data-id="' + x.id + '"><button class="td-ck' + (x.done ? ' on' : '') + '" data-a="ck">' + (x.done ? '✓' : '') + '</button>' +
         '<span class="td-tx">' + esc(x.t) + (x.l ? ' <a href="' + esc(x.l) + '" target="_blank" rel="noopener" style="color:#f59e0b;text-decoration:none">↗</a>' : '') + '</span><button class="td-pl ' + x.p + '" data-a="pr">' + PR[x.p] + '</button>' +
         '<button class="td-del' + (armed === x.id ? ' arm' : '') + '" data-a="del">' + (armed === x.id ? 'Apagar?' : '🗑') + '</button></div>';
-      ls.innerHTML = (open.length ? open.map(row).join('') : '<div class="td-msg">Nada pendente. Toque em ＋ Nova para criar uma tarefa.</div>') +
+      ls.innerHTML = (open.length ? open.map(row).join('') : '<div class="td-msg">Nada pendente. Toque em ＋ Nova para criar uma tarefa nesta aba.</div>') +
         (done.length ? '<div class="td-sec">CONCLUÍDAS · ' + done.length + '</div>' + done.map(row).join('') : '');
       status();
     }
@@ -128,10 +138,11 @@
     $('.td-no').onclick = close;
     const save = () => {
       const t = inp.value.trim(); if (!t) return close();
-      const it = { id: uid(), t, p: newP, done: false, c: Date.now() };
+      const it = { id: uid(), t, p: newP, g: tab, done: false, c: Date.now() };
       change((a) => (a.some((y) => y.id === it.id) ? a : a.concat([it]))); close();
     };
     $('.td-ok').onclick = save;
+    root.querySelectorAll('.td-tab').forEach((el) => (el.onclick = () => { tab = el.dataset.g; armed = null; try { localStorage.setItem('todoTab', tab); } catch (_) {} render(); }));
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
 
     refresh();
