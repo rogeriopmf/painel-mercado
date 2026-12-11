@@ -714,7 +714,7 @@ def b3_index(idx):
                 v = r.get(f"rateValue{m}")
                 if v:
                     try:
-                        pts.append((date(y, m, int(r["day"])), num(v)))
+                        pts.append((date(y, m, int(r["day"])), float(v.replace(".", "").replace(",", "."))))
                     except ValueError:
                         pass
     if len(pts) < 100:
