@@ -723,6 +723,22 @@ def b3_index(idx):
     return pts
 
 
+def ifix_stats(data, h):
+    """Completa o quadro do IFIX: variacao em 12 meses e no ano, maxima e minima de 52 semanas."""
+    ix, pts = (data.get("fiis") or {}).get("ifix"), (h.get("s", {}).get("ifix") or {}).get("p") or []
+    if not ix or len(pts) < 60:
+        return
+    today = (datetime.now(BRT).date() - date(1970, 1, 1)).days
+    v, y = ix["v"], datetime.now(BRT).year
+    a12 = min(pts, key=lambda x: abs(x[0] - (today - 365)))[1]
+    ytd = [x for x in pts if x[0] < (date(y, 1, 1) - date(1970, 1, 1)).days]
+    last52 = [x[1] for x in pts if x[0] >= today - 364] + [v]
+    ix["m12"] = round((v / a12 - 1) * 100, 1)
+    if ytd:
+        ix["ytd"] = round((v / ytd[-1][1] - 1) * 100, 1)
+    ix["hi"], ix["lo"] = round(max(last52)), round(min(last52))
+
+
 def section_hist():
     """Historico desde 2016 (semanal; Selic e IPCA mensais) e 12 meses dos FIIs. Refeito 1 vez por dia."""
     try:
@@ -803,6 +819,7 @@ def main():
         h, how = section_hist()
         with open(HIST_OUT, "w", encoding="utf-8") as fh:
             json.dump(h, fh, ensure_ascii=False, separators=(",", ":"))
+        ifix_stats(data, h)
         log(f"historico {how} ({time.time() - t0:.1f}s)")
     except Exception as e:  # noqa: BLE001
         log(f"FALHOU historico: {e}")

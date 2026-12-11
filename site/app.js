@@ -102,7 +102,16 @@ function renderNtnb(n) {
 
 function renderFiis(d) {
   if (!d || !d.rows) return;
-  if (d.ifix) $('ifx').innerHTML = '<div class="lbl">IFIX<span class="' + cls(d.ifix.c) + '">' + pct(d.ifix.c) + '</span></div><div class="v">' + f(d.ifix.v, 0) + '</div>' + spark(d.ifix.s, d.ifix.c < 0 ? '#f87171' : '#34d399');
+  if (d.ifix) {
+    const x = d.ifix, pc1 = (n) => n == null ? '–' : (n > 0 ? '+' : '') + f(n, 1) + '%';
+    const pos = x.hi != null && x.hi > x.lo ? Math.max(0, Math.min(100, (x.v - x.lo) / (x.hi - x.lo) * 100)) : null;
+    $('ifx').innerHTML = '<div class="lbl">IFIX<span class="' + cls(x.c) + '">' + pct(x.c) + ' <small>hoje</small></span></div>' +
+      '<div class="ixr"><div class="v">' + f(x.v, 0) + '</div><div class="ixs">' +
+      '<div><span>12 meses</span><b class="' + cls(x.m12) + '">' + pc1(x.m12) + '</b></div>' +
+      '<div><span>no ano</span><b class="' + cls(x.ytd) + '">' + pc1(x.ytd) + '</b></div></div></div>' +
+      (pos != null ? '<div class="ixb"><span>' + f(x.lo, 0) + '</span><div class="ixt"><i style="left:' + pos.toFixed(1) + '%"></i></div><span>' + f(x.hi, 0) + '</span></div><div class="ixc">mín · faixa de 52 semanas · máx</div>' : '') +
+      spark(x.s, x.c < 0 ? '#f87171' : '#34d399');
+  }
   if (d.ifix) { $('ix').textContent = f(d.ifix.v, 0); $('ixc').textContent = pct(d.ifix.c); $('ixc').className = cls(d.ifix.c); }
   const cnt = {}; d.rows.forEach((r) => { if (r.ref) cnt[r.ref] = (cnt[r.ref] || 0) + 1; });
   const main = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '–';
