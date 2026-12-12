@@ -16,13 +16,24 @@ function spark(s, col) {
 
 // ------------------------------------------------------------ telas (Mercado / FIIs)
 let view = 0;
-function go(v) { view = v; $('views').parentElement.scrollLeft = 0; $('views').style.transform = 'translateX(-' + v * 100 + 'vw)'; document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
+// rolagem nativa com encaixe (scroll-snap): o arrasto funciona em qualquer ponto da tela, inclusive sobre as listas,
+// e a tela sempre trava inteira numa das abas (nunca fica entre duas)
+const VW = $('views');
+function tabs() { document.querySelectorAll('.tab[data-v]').forEach((b) => b.classList.toggle('on', +b.dataset.v === view)); }
+let goT = 0, goUntil = 0;  // durante a troca por botao, a rolagem animada nao muda a aba marcada
+function go(v, smooth) { view = v; tabs(); goUntil = Date.now() + 900; VW.scrollTo({ left: v * VW.clientWidth, behavior: smooth === false ? 'auto' : 'smooth' }); }
+let snapT = 0;
+VW.addEventListener('scroll', () => {
+  if (Date.now() < goUntil) { if (Math.abs(VW.scrollLeft - view * VW.clientWidth) < 2) goUntil = 0; return; }
+  const v = Math.round(VW.scrollLeft / Math.max(1, VW.clientWidth));
+  if (v !== view && Math.abs(VW.scrollLeft - v * VW.clientWidth) < VW.clientWidth * 0.25) { view = v; tabs(); }
+  clearTimeout(snapT);  // garantia: se o navegador parar fora do encaixe, completa ate a aba mais proxima
+  snapT = setTimeout(() => { const n = Math.round(VW.scrollLeft / Math.max(1, VW.clientWidth)); if (Math.abs(VW.scrollLeft - n * VW.clientWidth) > 2) go(n); else if (n !== view) { view = n; tabs(); } }, 180);
+}, { passive: true });
+window.addEventListener('resize', () => go(view, false));
 document.querySelectorAll('.tab[data-v]').forEach((b) => b.onclick = () => go(+b.dataset.v));
-if (location.hash === '#fiis') go(1);
+if (location.hash === '#fiis') go(1, false);
 window.addEventListener('hashchange', () => go(location.hash === '#fiis' ? 1 : 0));
-let sx = null, sy = null;
-document.addEventListener('touchstart', (e) => { if (e.target.closest('.list, .td-ls, .rl, .ds-l, input')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(4, view + (dx < 0 ? 1 : -1)))); sx = null; });
 
 // ------------------------------------------------------------ tela cheia + tela sempre acesa
 let lock = null;
@@ -328,7 +339,7 @@ const todo = mountTodo($('todo'), { token: tok.get, onNeedToken: () => $('tk').c
 $('tks').onclick = () => { const v = $('tki').value.trim(); if (!v) return; tok.set(v); $('tki').value = ''; $('tk').classList.remove('on'); todo.refresh(); };
 $('tkc').onclick = () => $('tk').classList.toggle('on');
 // o teclado do iPad pode rolar a pagina de lado ao focar o campo: ao sair do campo, volta para a tela certa
-document.addEventListener('focusout', () => setTimeout(() => go(view), 50));
+document.addEventListener('focusout', () => setTimeout(() => go(view, false), 50));
 
 // ------------------------------------------------------------ Radar de distress (a lista de alvos vem do repositorio privado, com o token das Tarefas)
 window.dist = mountDistress($('dist'), { load: async () => null, token: tok.get, open: (x) => { if (x && x.l) window.open(x.l, '_blank', 'noopener'); } });

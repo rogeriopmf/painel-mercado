@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,8 +20,10 @@
   body { display:flex; flex-direction:column; box-sizing:border-box; padding-top:var(--st); padding-bottom:env(safe-area-inset-bottom); }
   /* iPad, app da Tela de Inicio: a barra de status (hora, bateria) fica por cima; o painel comeca abaixo dela */
   :root { --st:0px; } html.ios-app { --st:max(env(safe-area-inset-top), 26px); }
-  .views { flex:1 1 auto; min-height:0; display:flex; transition:transform .35s ease; }
-  .view { flex:0 0 100vw; width:100vw; min-width:0; overflow:hidden; box-sizing:border-box; height:100%; padding:2vh 2vw 1vh; }
+  html, body { touch-action:manipulation; }  /* sem zoom por toque duplo: o toque duplo e nosso (abre as janelas) */
+  .views { flex:1 1 auto; min-height:0; display:flex; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  .views::-webkit-scrollbar { display:none; }
+  .view { scroll-snap-align:start; scroll-snap-stop:always; flex:0 0 100%; width:100%; min-width:0; overflow:hidden; box-sizing:border-box; height:100%; padding:2vh 2vw 1vh; }
   .card { background:var(--card); border-radius:2.4vh; padding:1.6vh 1.4vw; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
   .lbl { font-size:calc(var(--u)*3); color:var(--mu); font-weight:700; display:flex; justify-content:space-between; align-items:baseline; gap:1vw; }
   .up { color:var(--up) !important; } .dn { color:var(--dn) !important; } .eq { color:var(--mu) !important; } .warn { color:#fbbf24 !important; }
@@ -47,7 +49,7 @@
   .news .hd { font-size:calc(var(--u)*3); font-weight:700; letter-spacing:.12em; color:var(--or); display:flex; justify-content:space-between; align-items:center; }
   .news .hd .r { display:flex; gap:1vw; align-items:center; letter-spacing:0; }
   #pz { font-size:calc(var(--u)*2.4); color:var(--mu); } #clk { font-size:calc(var(--u)*4.4); color:var(--tx); } #clk small { font-size:calc(var(--u)*2.4); color:var(--mu); margin-left:.4vw; }
-  .list { flex:1; overflow-y:auto; margin-top:.8vh; scrollbar-width:none; overscroll-behavior:contain; }
+  .list { flex:1; overflow-y:auto; margin-top:.8vh; scrollbar-width:none; overscroll-behavior-y:contain; }
   .list::-webkit-scrollbar { display:none; }
   .it { padding:1.1vh 0 1.2vh; border-bottom:1px solid var(--line); cursor:pointer; }
   .it .tt { font-size:calc(var(--u)*4.8); font-weight:700; line-height:1.12; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
