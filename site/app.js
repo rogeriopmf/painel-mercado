@@ -31,6 +31,14 @@ VW.addEventListener('scroll', () => {
   snapT = setTimeout(() => { const n = Math.round(VW.scrollLeft / Math.max(1, VW.clientWidth)); if (Math.abs(VW.scrollLeft - n * VW.clientWidth) > 2) go(n); else if (n !== view) { view = n; tabs(); } }, 180);
 }, { passive: true });
 window.addEventListener('resize', () => go(view, false));
+// arrasto curto ja troca de aba (o encaixe nativo exige passar da metade da tela)
+let tx = null, ty = 0, tv = 0;
+VW.addEventListener('touchstart', (e) => { if (e.touches.length !== 1) { tx = null; return; } tx = e.touches[0].clientX; ty = e.touches[0].clientY; tv = view; }, { passive: true });
+VW.addEventListener('touchend', (e) => {
+  if (tx == null) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) go(Math.max(0, Math.min(VW.children.length - 1, tv + (dx < 0 ? 1 : -1))));
+}, { passive: true });
 document.querySelectorAll('.tab[data-v]').forEach((b) => b.onclick = () => go(+b.dataset.v));
 if (location.hash === '#fiis') go(1, false);
 window.addEventListener('hashchange', () => go(location.hash === '#fiis' ? 1 : 0));
