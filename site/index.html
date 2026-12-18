@@ -112,6 +112,9 @@
   .ri .tt { font-size:calc(var(--u)*3.8); font-weight:700; line-height:1.15; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .ri .mt { font-size:calc(var(--u)*2.7); color:var(--mu); margin-top:.2vh; } .ri .mt b { color:var(--or); font-weight:600; }
   .ri.hi .tt, .it.deal .tt { color:#fbbf24; }
+  /* concessoes e infraestrutura: faixa azul-petroleo e selo INFRA antes do titulo */
+  .it.infra, .ri.infra { box-shadow:inset .5vh 0 0 #22d3ee; padding-left:1.4vh; background:linear-gradient(90deg, rgba(34,211,238,.10), transparent 60%); }
+  .it.infra .tt::before, .ri.infra .tt::before { content:'INFRA'; font-size:.62em; font-weight:800; letter-spacing:.06em; color:#083344; background:#22d3ee; border-radius:.4em; padding:.05em .45em; margin-right:.5em; vertical-align:.15em; }
   .ri .tg, .rph .tg { font-size:calc(var(--u)*2.4); color:var(--bg); background:var(--or); border-radius:.6vh; padding:0 .5vw; margin-right:.5vw; font-weight:700; vertical-align:middle; }
   .rempty { font-size:calc(var(--u)*2.8); color:var(--mu); padding-top:1vh; }
   /* quadro IFIX */

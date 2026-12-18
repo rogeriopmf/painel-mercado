@@ -167,10 +167,10 @@ function renderRadar(d) {
   const r = d.radar || {}, n = d.news || {}, a = d.alerts || {};
   RD = { doc: r.docs || [], deal: n.deals || [], off: r.offers || [], alr: a.items || [] };
   const at = (k, i) => ' data-k="' + k + '" data-i="' + i + '"';
-  fill('rdoc', RD.doc, (x, i) => '<div class="ri"' + at('doc', i) + '><div class="tt"><span class="tg">' + x.t + '</span>' + esc(SIG[x.c] || x.c) + (x.q ? ' · ' + esc(x.q) : x.d ? ' · ' + esc(x.d) : '') + '</div><div class="mt">' + dt(x.a) + ' · ' + ago(x.a) + '</div></div>', 'nenhum documento novo nos últimos 120 dias');
-  fill('rdeal', RD.deal, (x, i) => '<div class="ri"' + at('deal', i) + '><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · ' + ago(x.a) + '</div></div>', 'nenhuma notícia de negócio nos últimos 21 dias');
+  fill('rdoc', RD.doc, (x, i) => '<div class="ri' + (INFRA.test((x.c || '') + ' ' + (x.q || '') + ' ' + (x.d || '')) ? ' infra' : '') + '"' + at('doc', i) + '><div class="tt"><span class="tg">' + x.t + '</span>' + esc(SIG[x.c] || x.c) + (x.q ? ' · ' + esc(x.q) : x.d ? ' · ' + esc(x.d) : '') + '</div><div class="mt">' + dt(x.a) + ' · ' + ago(x.a) + '</div></div>', 'nenhum documento novo nos últimos 120 dias');
+  fill('rdeal', RD.deal, (x, i) => '<div class="ri' + (INFRA.test(x.t) ? ' infra' : '') + '"' + at('deal', i) + '><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · ' + ago(x.a) + '</div></div>', 'nenhuma notícia de negócio nos últimos 21 dias');
   fill('roff', RD.off, (x, i) => '<div class="ri' + (x.g ? ' hi' : '') + '"' + at('off', i) + '><div class="tt">' + esc(x.n) + (x.k ? ' <small style="font-weight:400;color:var(--mu)">' + esc(x.k) + '</small>' : '') + '</div><div class="mt"><b>' + esc(x.d || 'Oferta') + '</b>' + (x.q ? ' · ' + esc(x.q) : '') + ' · ' + dt(x.a) + '</div></div>', 'nenhuma oferta nos últimos 45 dias');
-  fill('ralr', RD.alr, (x, i) => '<div class="ri"' + at('alr', i) + '><div class="tt">' + (ICO[x.i] || '🔔') + ' ' + esc(x.t) + '</div><div class="mt">' + esc(x.m || '') + ' · ' + ago(x.a) + '</div></div>', 'nenhum alerta nos últimos 7 dias');
+  fill('ralr', RD.alr, (x, i) => '<div class="ri' + (INFRA.test(x.t + ' ' + (x.m || '')) ? ' infra' : '') + '"' + at('alr', i) + '><div class="tt">' + (ICO[x.i] || '🔔') + ' ' + esc(x.t) + '</div><div class="mt">' + esc(x.m || '') + ' · ' + ago(x.a) + '</div></div>', 'nenhum alerta nos últimos 7 dias');
 }
 // janela de resumo: um toque no item abre no centro; outro toque (em qualquer lugar) fecha; o link fica no canto
 function popRadar(k, i) {
@@ -200,7 +200,7 @@ function renderNews(n, force) {
   if (key === newsKey && !force) { [...list.querySelectorAll('.it .ag')].forEach((el, i) => (el.textContent = ago(n.items[i].a))); return; }
   if (paused() && newsKey) { pendingNews = n; return; }
   newsKey = key;
-  list.innerHTML = n.items.map((x) => '<div class="it' + (DEAL.test(x.t) ? ' deal' : '') + '" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · <span class="ag">' + ago(x.a) + '</span></div></div>').join('');
+  list.innerHTML = n.items.map((x) => '<div class="it' + (DEAL.test(x.t) ? ' deal' : '') + (INFRA.test(x.t) ? ' infra' : '') + '" data-l="' + esc(x.l) + '"><div class="tt">' + esc(x.t) + '</div><div class="mt"><b>' + esc(x.s) + '</b> · <span class="ag">' + ago(x.a) + '</span></div></div>').join('');
   list.scrollTop = 0;
 }
 setInterval(() => {

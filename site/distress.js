@@ -2,6 +2,8 @@
 // Foco em industrial e logistica (destaque); demais setores aparecem em tom informativo.
 // A lista de alvos do SLB Screening fica no repositorio PRIVADO painel-todo (alvos.json) e so e lida com o token do aparelho.
 // Uso: mountDistress(el, { load: async () => data.distress, token: () => string, open: (item, idx) => void })
+// Concessoes e infraestrutura: destaque em todas as listas de noticias do painel (Mercado, Radar e Distress)
+window.INFRA = /concess(ão|ao|ões|oes|ionári|ionari)|infraestrutura|\bPPPs?\b|parcerias? público.privad|rodovi[aá]|ferrovi|ferroanel|hidrovi|\bportos?\b(?! (alegre|seguro|velho|real|feliz|nacional))|portu[aá]ri|aeroport|saneamento|\bsabesp\b|linhas? de transmiss|transmissoras?\b|energia renov|e[oó]lic|fotovolt|\businas?\b|hidrel[eé]tric|gasoduto|\bmetr[oô]s?\b|\bVLT\b|trem intercidad|\bANTT\b|\bANTAQ\b|\bANAC\b|\bANEEL\b|deb[eê]ntures? incentivad|\bFI-?Infra\b|data ?centers?\b/i;
 (function () {
   const REPO = 'https://api.github.com/repos/rogeriopmf/painel-todo/contents/';
   const COLS = [['rj', 'RECUPERAÇÃO JUDICIAL E FALÊNCIA'], ['credito', 'PRESSÃO DE CRÉDITO'], ['venda', 'VENDA DE ATIVOS E ESTRATÉGIA'], ['leilao', 'LEILÕES E UPIs']];
@@ -23,8 +25,10 @@
   .ds-b.h { background:#b91c1c; color:#fff; } .ds-b.md { background:#b45309; color:#fff; } .ds-b.lo { background:#374151; color:#d1d5db; }
   .ds-tag { display:inline-block; font-size:.9em; border-radius:.3em; padding:0 .3em; margin-left:.3em; background:#2a3140; color:#cbd5e1; }
   .ds-tag.wl { background:#fbbf24; color:#11151b; font-weight:700; }
+  .ds-tag.inf { background:#0e7490; color:#e0f7fa; font-weight:700; }
   .ds-i.info .t { font-weight:500; color:#aab3c0; font-size:.6em; -webkit-line-clamp:2; } .ds-i.info .ds-b { background:transparent; color:#6b7480; border:1px solid #3a4250; }
   .ds-i.wl { box-shadow:inset .22em 0 0 #fbbf24; padding-left:.45em; }
+  .ds-i.inf { box-shadow:inset .22em 0 0 #22d3ee; padding-left:.45em; }
   .ds-i.tap1 { box-shadow:inset 0 0 0 .15em rgba(245,158,11,.6); }
   .ds-e { font-size:.55em; color:#8a94a3; padding:.6em .1em; }
   .ds-po { position:fixed; inset:0; background:rgba(8,10,13,.78); display:none; align-items:center; justify-content:center; z-index:20; }
@@ -76,8 +80,8 @@
         // industrial/log primeiro (por nota), depois o resto em tom informativo
         L.sort((a, b) => (b[0].f - a[0].f) || ((b[0]._wl ? 1 : 0) - (a[0]._wl ? 1 : 0)) || (b[0].sc - a[0].sc) || (b[0].a - a[0].a));
         return '<div class="ds-c"><div class="ds-ch">' + c[1] + ' · ' + L.length + '</div><div class="ds-l">' + (L.length ? L.map(([x, i]) =>
-          '<div class="ds-i' + (x.f || x._wl ? '' : ' info') + (x._wl ? ' wl' : '') + '" data-i="' + i + '"><div class="t"><span class="ds-b ' + level(x.sc) + '">' + x.sc + '</span>' + esc(x.t) + '</div>' +
-          '<div class="m">' + esc(x.s) + ' · ' + ago(x.a) + (x.n > 1 ? ' · +' + (x.n - 1) + ' fontes' : '') + (x.st ? '<span class="ds-tag">' + esc(x.st) + '</span>' : '') + (x._wl ? '<span class="ds-tag wl">' + esc(x._wl) + '</span>' : '') + '</div></div>').join('')
+          '<div class="ds-i' + (x.f || x._wl || INFRA.test(x.t) ? '' : ' info') + (x._wl ? ' wl' : INFRA.test(x.t) ? ' inf' : '') + '" data-i="' + i + '"><div class="t"><span class="ds-b ' + level(x.sc) + '">' + x.sc + '</span>' + esc(x.t) + '</div>' +
+          '<div class="m">' + esc(x.s) + ' · ' + ago(x.a) + (x.n > 1 ? ' · +' + (x.n - 1) + ' fontes' : '') + (x.st ? '<span class="ds-tag">' + esc(x.st) + '</span>' : '') + (x._wl ? '<span class="ds-tag wl">' + esc(x._wl) + '</span>' : '') + (INFRA.test(x.t) ? '<span class="ds-tag inf">INFRA</span>' : '') + '</div></div>').join('')
           : '<div class="ds-e">nada nos últimos 14 dias</div>') + '</div></div>';
       }).join('');
     }
